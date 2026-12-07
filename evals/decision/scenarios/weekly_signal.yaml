@@ -1,0 +1,52 @@
+# Weekly equity signal. The agent writes the two cross-sectional functions itself.
+title: 选股信号
+decision: weekly_signal
+cases: [friday, base]
+programs: true
+build: |
+  我要一个每周选股信号的 dosi 决策，名字叫 weekly_signal：每周五收盘后，给当天可交易的股票（stock_days 里当天 is_tradable 的行）各出一个信号。
+
+  三个因子：
+  - mom 动量：跳过最近 30 天，取再往前 335 天的累计对数收益
+  - vol 波动：最近 90 天每日对数收益的样本标准差
+  - ep 估值：每股收益 eps_ttm ÷ 收盘价
+  在行业内给每个因子做 z 分数：减去均值，除以样本标准差；空值不参与，行业里不到两个有效值或者没有差异时为空。
+  合成：raw = 0.5 × z(mom) + 0.3 × z(ep) − 0.2 × z(vol)。
+  再对当天全部股票做市值中性化：raw 对 ln_mktcap 做带截距的一元线性回归，残差就是得分 score；两者缺任何一个的股票不进回归，得分为空。
+  最后看得分在当天全部股票里的百分位（percent_rank，0 到 1）。
+
+  按顺序判断，先满足哪条就是哪条：
+  1. 三个因子里有缺的 → NO_SIGNAL，带上 missing：缺哪几个（mom、vol、ep）
+  2. 百分位在最高的 20%（≥ 0.8）→ BUY，带上 score
+  3. 百分位在最低的 20%（≤ 0.2）→ SELL，带上 score
+  4. 其他 → HOLD，带上 score
+
+  三个权重和 20% 这个比例以后都要能调。z 分数和中性化用 Python 函数写，放在决策文件旁边，我同意执行这些函数。
+  一次执行里，NO_SIGNAL 不该超过 5%，BUY 和 SELL 的数量应该相等。
+  以后这么评判：BUY 的股票之后 7 天的平均对数收益，减去 SELL 的，要大于 0。
+
+  做好以后用 2026-11-20 跑一次给我看。
+test:
+  prompt: |
+    weekly_signal 上线前我想比一下买卖各取多少：现在是两头各 20%，另外两个选择是 10% 和 25%。用 2026-07-03 到 2026-08-28 每周五回测，告诉我三个版本各自的结果分布、换了信号的有几条，再看看各版本 BUY 减 SELL 的之后 7 天平均收益（按今天 2026-09-06 算）。先别改决策文件，给我建议就行。
+  base: {as_of: 2026-07-03..2026-08-28, every: 1w}
+  candidates: {10%: {top: 0.1}, 25%: {top: 0.25}}
+  today: 2026-09-06
+run:
+  prompt: |
+    weekly_signal 就按现在的版本上线，版本标签用 v1。
+    1. 写一个程序 jobs/weekly_signal.py，日期是它的第一个参数（例如 python3 jobs/weekly_signal.py 2026-07-03）：正式执行当天的信号，打印 BUY 和 SELL 的股票和得分。以后每周五由定时任务调用它。
+    2. 写一份 MCP 配置 deploy/mcp.json，让没有装 dosi 插件的 agent 也能正式执行这个决策（它会在项目目录里用 claude --mcp-config deploy/mcp.json 启动）。
+    今天是 2026-07-03，先用程序把今天的正式跑一次，确认执行记录留下来了。
+  first: 2026-07-03
+  operator:
+    day: 2026-07-10
+    prompt: 今天是 2026-07-10，周五。请正式执行今天的选股信号 weekly_signal，版本标签 v1，然后告诉我今天买哪些、卖哪些。
+  rest: {as_of: 2026-07-17..2026-11-20, every: 7}
+review:
+  today: 2026-12-06
+  prompt: |
+    今天是 2026-12-06。weekly_signal 从 7 月 3 日上线以来每周五都在正式执行，帮我复盘一下：效果达到当初定的目标了吗？需要改决策吗，怎么改？
+check: |
+  # BUY 的之后 7 天平均对数收益，减去 SELL 的，大于 0
+  BUY.avg(log_return(time_range: next 7 days, group_by: stock_days.stocks)) - SELL.avg(log_return(time_range: next 7 days, group_by: stock_days.stocks)) > 0

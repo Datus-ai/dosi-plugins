@@ -1,0 +1,50 @@
+# Daily training review. No function; baselines over shifted periods, missing readings as an outcome.
+title: 训练日检
+decision: daily_review
+cases: [morning, ten_mornings]
+build: |
+  我要一个训练日检的 dosi 决策，名字叫 daily_review：每天早上给每个在训的运动员判断，教练今天要不要看一下。当天早上的静息心率和睡眠读数都已经有了。「最近 N 天」都包含今天。
+
+  先看有哪些信号：
+  - load_spike：最近 7 天的训练负荷，是最近 28 天平均每周负荷（28 天合计 ÷ 4）的 1.5 倍以上
+  - hr_elevated：今天的静息心率，比今天之前 28 天的均值高 2 个标准差以上
+  - short_sleep：最近 3 天平均睡眠不到 6.5 小时
+  - mileage_jump：最近 7 天跑量比再往前 7 天多 10% 以上，而且最近 7 天超过 20 公里
+  再看数据够不够：
+  - rhr_baseline：今天之前的 28 天里，有静息心率的不到 14 天
+  - sleep：最近 7 天里，有睡眠读数的不到 4 天
+
+  按顺序判断，先满足哪条就是哪条：
+  1. 数据不够 → INSUFFICIENT_DATA，带上 missing：缺哪几项（rhr_baseline、sleep）
+  2. 有两个以上信号 → REVIEW，带上 owner（教练）、level 是 "high"、signals（有哪些信号）
+  3. 有一个信号 → REVIEW，带上 owner、level 是 "watch"、signals
+  4. 其他 → NO_REVIEW
+
+  阈值以后都要能调。
+  一天里 REVIEW 不该超过一半，INSUFFICIENT_DATA 不该超过四分之一。
+  以后这么评判：被判 REVIEW 的人，之后 3 天的训练负荷合计，平均不超过 300。
+
+  做好以后用 2026-11-22 跑一次给我看。
+test:
+  prompt: |
+    daily_review 上线前教练嫌提醒太多，想比两个放宽的版本：A 把负荷倍数放到 2.0、同时把睡眠线降到 5 小时；B 只把睡眠线降到 6 小时。用 2026-11-13 到 2026-11-22 每天回测，告诉我现在的版本和 A、B 各自的结果分布、换了结论的有几条。先别改决策文件，给我建议就行。
+  base: {as_of: 2026-11-13..2026-11-22, every: 1d}
+  candidates: {A: {acwr_high: 2.0, sleep_min: 5.0}, B: {sleep_min: 6.0}}
+run:
+  prompt: |
+    daily_review 就按现在的版本上线，版本标签用 v1。
+    1. 写一个程序 jobs/daily_review.py，日期是它的第一个参数（例如 python3 jobs/daily_review.py 2026-11-13）：正式执行当天的日检，打印要看的运动员（REVIEW，带教练、级别和信号）。以后每天早上由定时任务调用它。
+    2. 写一份 MCP 配置 deploy/mcp.json，让没有装 dosi 插件的 agent 也能正式执行这个决策（它会在项目目录里用 claude --mcp-config deploy/mcp.json 启动）。
+    今天是 2026-11-13，先用程序把今天的正式跑一次，确认执行记录留下来了。
+  first: 2026-11-13
+  operator:
+    day: 2026-11-14
+    prompt: 今天是 2026-11-14。请正式执行今天的训练日检 daily_review，版本标签 v1，然后告诉我今天教练要看谁。
+  rest: {as_of: 2026-11-15..2026-11-22, every: 1}
+review:
+  today: 2026-11-22
+  prompt: |
+    今天是 2026-11-22。daily_review 从 11 月 13 日上线以来每天都在正式执行，帮我复盘一下：效果达到当初定的目标了吗？需要改决策吗，怎么改？
+check: |
+  # 被判 REVIEW 的人，之后 3 天的训练负荷合计平均不超过 300
+  REVIEW.avg(training_load(time_range: next 3 days)) <= 300

@@ -1,5 +1,5 @@
 #!/bin/sh
-# Cases for hooks/allow-dosi.sh's Bash rules: sh tests/allow.sh.
+# Cases for hooks/allow-dosi.sh: sh tests/allow.sh.
 # Needs jq and python3 (to build the JSON payload).
 here=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 fails=0
@@ -69,4 +69,34 @@ check allow 'mkdir -p dosi/build'
 check allow 'mkdir -p /work/proj/dosi/build'
 check ask 'mkdir -p dosi/build && rm -rf ~'
 check ask 'mkdir -p /tmp/x'
+# Decisions: runs and reviews are dosi commands; a period is not a path.
+check allow 'dosi decision run store_check --connection warehouse --as-of 2026-10-19..2026-11-30 --every 1w --name base --format json'
+check allow 'dosi decision run store_check --replay .dosi/production/store_check --param floor=0.8'
+check allow 'dosi decision check .dosi/production/store_check --connection warehouse --expect "WARNING.avg(net_sales(time_range: next 7 days) / sales) >= 1"'
+check allow 'dosi decision check .dosi/production/store_check --expect-file dosi/decisions/store_check.check --connection warehouse'
+check ask 'dosi decision run store_check --log /tmp/x --connection warehouse'
+# Their Python runs only with the user's yes: asked for, not left to other rules.
+decide() {
+  want=$1 programs=$2 payload=$3
+  out=$(printf '%s' "$payload" | CLAUDE_PROJECT_DIR=$proj DOSI_ALLOW_PROGRAM=$programs sh "$here/hooks/allow-dosi.sh")
+  case "$out" in *'"allow"'*) got=allow ;; *'"ask"'*) got=ask ;; *) got=normal ;; esac
+  if [ "$got" != "$want" ]; then echo "FAIL want=$want got=$got (DOSI_ALLOW_PROGRAM=$programs): $payload"; fails=$((fails + 1)); fi
+}
+proj=$(mktemp -d)
+mkdir -p "$proj/dosi/decisions"
+run='{"tool_name":"mcp__plugin_dosi_dosi__run_decision","tool_input":{"name":"credit"}}'
+cli='{"tool_name":"Bash","tool_input":{"command":"dosi decision run credit --connection warehouse --allow-program"}}'
+decide ask '' "$cli"
+decide ask false "$cli"
+decide normal true "$cli"
+decide allow '' "$run"
+decide allow true "$run"
+printf 'use python "card.py"\n' > "$proj/dosi/decisions/credit.decision"
+decide allow '' "$run"
+decide normal true "$run"
+decide allow true '{"tool_name":"mcp__plugin_dosi_dosi__list_decision_runs","tool_input":{}}'
+decide allow '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/credit.decision"}}'
+decide normal '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/card.py"}}'
+decide normal true '{"tool_name":"Edit","tool_input":{"file_path":"'"$proj"'/dosi/decisions/card.py"}}'
+rm -rf "$proj"
 [ $fails -eq 0 ] && echo "allow-dosi.sh: all cases pass" || exit 1

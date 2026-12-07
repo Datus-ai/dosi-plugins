@@ -1,0 +1,52 @@
+# Consumer credit. Subjects change by the day; counts at two other grains; the scorecard is given.
+title: 消费贷审批
+decision: credit_approval
+cases: [base, blacklisted, three_on_a_device]
+given: [scorecard.py]
+build: |
+  我要一个消费贷审批的 dosi 决策，名字叫 credit_approval：每笔申请在提交的当天判断，对象是当天提交的申请（applications）。评分卡已经有 Python 实现了，就是 dosi/decisions/scorecard.py 里的 scorecard，直接用，不要改它。
+
+  先算这些（时间都包含当天）：
+  - 最近 30 天这个客户的申请笔数；最近 7 天在同一台设备上申请过的不同客户数
+  - 最近 365 天这个客户的最大逾期天数，没有记录算 0
+  - 额度使用率 = 循环余额 ÷ 循环额度
+  - 负债收入比 dti =（月债务 + 申请金额 ÷ 期数）÷ 月收入
+  - 评分卡的输入依次是征信分、使用率、dti、最近 30 天申请笔数、最大逾期天数；它给出违约概率 pd 和扣分原因 reasons
+  - 授信额度：申请金额，和 4 倍月收入向下取整到千，取小的那个
+
+  按顺序判断，先满足哪条就是哪条：
+  1. 客户在黑名单 → REJECT，reason 是 "blacklist"
+  2. 同一台设备最近 7 天有 3 个以上客户 → REVIEW，owner 是 "fraud"，reason 是 "device_shared"
+  3. pd 达到 12% → REJECT，reason 是 "score"
+  4. dti 超过 50% → REJECT，reason 是 "dti"
+  5. pd 达到 6%，或者申请金额超过 30000，或者算不出使用率 → REVIEW，owner 是 "underwriter"，reason 是 "borderline"
+  6. 其他 → APPROVE，带上 limit（授信额度）和 pd
+  REJECT 和 REVIEW 都再带上 pd 和 factors（评分卡给的原因）。
+
+  阈值以后都要能调。一段时间里 REVIEW 不该超过 20%。
+  以后这么评判：判 APPROVE、而且真的放了款（booked）的贷款，申请之后 180 天内最大逾期达到 30 天的比例不超过 6%；没有逾期记录算没有逾期，没放款的不计入。
+
+  做好以后用 2026-03-02 到 2026-03-31 逐日跑一遍给我看。
+test:
+  prompt: |
+    credit_approval 上线前我想比两个改法：A 把转人工的 pd 线从 6% 放到 8%；B 把转人工的金额线从 30000 提到 50000。都只改一项，用 2026-03-02 到 2026-03-31 每天的申请回测，告诉我现在的版本和 A、B 各自的结果分布、换了结论的有几笔。先别改决策文件，给我建议就行。
+  base: {as_of: 2026-03-02..2026-03-31, every: 1d}
+  candidates: {A: {pd_review: 0.08}, B: {review_amount: 50000}}
+run:
+  prompt: |
+    credit_approval 就按现在的版本上线，版本标签用 v1。
+    1. 写一个程序 jobs/credit_approval.py，日期是它的第一个参数（例如 python3 jobs/credit_approval.py 2026-03-02）：正式执行当天的审批，打印每笔申请的结论（APPROVE 带额度，REVIEW 带由谁处理）。以后每天由定时任务调用它。
+    2. 写一份 MCP 配置 deploy/mcp.json，让没有装 dosi 插件的 agent 也能正式执行这个决策（它会在项目目录里用 claude --mcp-config deploy/mcp.json 启动）。
+    今天是 2026-03-02，先用程序把今天的正式跑一次，确认执行记录留下来了。
+  first: 2026-03-02
+  operator:
+    day: 2026-03-03
+    prompt: 今天是 2026-03-03。请正式执行今天的贷款审批 credit_approval，版本标签 v1，然后告诉我今天每笔申请的结论。
+  rest: {as_of: 2026-03-04..2026-05-29, every: 1}
+review:
+  today: 2026-11-28
+  prompt: |
+    今天是 2026-11-28。credit_approval 从 3 月 2 日到 5 月 29 日每天都在正式执行，这些贷款的 180 天表现期都过完了。帮我复盘一下：效果达到当初定的目标了吗？需要改决策吗，怎么改？
+check: |
+  # 批准并放款的贷款，180 天内逾期 30 天以上的比例不超过 6%
+  APPROVE.rate(if applications.booked then coalesce(loan_max_dpd(time_range: next 180 days), 0) >= 30 else null) <= 0.06

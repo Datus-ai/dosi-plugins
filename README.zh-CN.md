@@ -110,6 +110,23 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 预期结果：答案通过 `Order.placed_by.region`、`Order.purchases.category` 这样的概念路径计算得出，
 这些路径在之后的问题中可以复用。
 
+## 决策：建在指标上的规则
+
+模型里有了指标，就可以把一条业务规则写成**决策**：按某一天，给每家门店、每个客户、每笔贷款或每个物料
+一个且仅一个结论，依据是指标和对象自己的属性。用你自己的话说就行：
+
+| 你说 | 插件做什么 |
+|---|---|
+| “每周一给每家门店一个结论，连续三周低于目标的 90% 算严重，……” | 写出 `dosi/decisions/<名称>.decision`，对照模型校验，用某一天跑一遍并给你看结果 |
+| “用最近七个周一比一下 85% 和 95%” | 各版本跑同样的日子，并排给出结果分布、换了结论的行、规则改了什么。你选定之前不改文件 |
+| “上线：给定时任务写个脚本，再给另一个 agent 配好 MCP” | 两样都写好，并完成第一次正式执行。不管从哪里执行，正式执行都记录在 `.dosi/production/<名称>` 下 |
+| “上线六周了，达到目标了吗？要改什么？” | 用后来发生的数据评判生产中实际作出的决策；每条修改建议都先在同样的日子上试过；也会说明历史数据回答不了什么 |
+
+规则可以调用你自己的 Python 函数，例如评分卡。函数只有在你同意后才会执行：命令行每次询问；
+也可以在环境里设置 `DOSI_ALLOW_PROGRAM=true`，对整个会话生效，MCP server 执行函数也需要它。
+
+语言和命令见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)；`evals/decision/` 里有六个完整场景和评分方法。
+
 ## 在 Claude Code 中：状态、面板与结果表格
 
 在 Claude Code 中，插件还会绘制自己的界面。这些都不会改变 Claude 读到的内容；
@@ -152,6 +169,7 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 | `skills/dosi-query` | 用指标（`query`）、明细记录（`select`）和变化归因（`attribute-metrics`、`attribute-dimensions`）回答问题 |
 | `skills/dosi-view` | 在对话中和本地 HTML 页面里展示指标血缘与 ontology 图 |
 | `skills/dosi-ontology` | 构建 `dosi/ontology.yaml`，并按业务概念回答问题 |
+| `skills/dosi-decision` | 在指标上编写决策、对比各版本、上线执行，并复盘后来的效果 |
 | `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本 |
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
 | `hooks/` | 安装最新版 dosi、校验每次模型修改、阻止读取连接配置，并决定下一步建议哪个功能。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
@@ -164,6 +182,8 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 ```
 dosi/model.yaml          # Apache Ossie 语义模型：请提交
 dosi/ontology.yaml       # 仅在构建 ontology 后生成：请提交
+dosi/decisions/          # 仅在写了决策后生成：规则、函数和评判目标：请提交
+.dosi/                   # 每次决策执行的记录，包含读到的数据：会加入 .gitignore，复盘要用，请保留
 dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此会加入 .gitignore
 ```
 

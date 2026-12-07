@@ -2,14 +2,18 @@
 # PreToolUse (Claude Code): the plugin's own calls go through without a
 # permission prompt. Allowed:
 #   * dosi's MCP tools (mcp__plugin_dosi_dosi__*): they read the model and
-#     run only the queries it defines;
+#     run only the queries it defines. Except run_decision when the server may
+#     run Python (DOSI_ALLOW_PROGRAM) and a decision here has some;
 #   * the plugin's skills (dosi:*), and reading its own files and dosi's
 #     bundled examples;
-#   * writing dosi/** in the project with the file editor;
+#   * writing dosi/** in the project with the file editor, except Python: that
+#     is code a decision may run;
 #   * one plain command of the plugin's (dosi, dosi-progress, dosi-reconcile,
 #     dosi-fill-derived, dosi-upgrade): quoted arguments are fine, but no $,
 #     backquote, redirection, pipe, chaining, glob, second line, or path
-#     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path);
+#     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path).
+#     `--allow-program` runs the project's Python: it always takes the user's
+#     yes, or DOSI_ALLOW_PROGRAM=true and the normal permission flow;
 #   * writing dosi-connections.yaml with a quoted here-document (the file
 #     editor would echo the password back, see the guard), optionally followed
 #     by one plain plugin command as above, after `&&` on its first line or on
@@ -26,6 +30,16 @@ tool=$(printf '%s' "$payload" | json_get tool_name)
 allow() {
   printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"allow","permissionDecisionReason":"%s"}}\n' "$1"
   exit 0
+}
+
+ask() {
+  printf '{"hookSpecificOutput":{"hookEventName":"PreToolUse","permissionDecision":"ask","permissionDecisionReason":"%s"}}\n' "$1"
+  exit 0
+}
+
+# The user lets decisions run their Python functions, in this environment.
+programs_on() {
+  case "${DOSI_ALLOW_PROGRAM:-}" in ''|0|n|no|f|false|off) return 1 ;; esac
 }
 
 # "yes" when $1 is one plain plugin command. Quoted strings are set aside
@@ -87,6 +101,9 @@ connections_heredoc() {
 }
 
 case "$tool" in
+  mcp__plugin_dosi_dosi__run_decision)
+    programs_on && grep -Eqs '^[[:space:]]*use[[:space:]]+python' "$(dosi_project)"/dosi/decisions/*.decision && exit 0
+    allow "dosi MCP tool" ;;
   mcp__plugin_dosi_dosi__*) allow "dosi MCP tool" ;;
   Skill)
     case "$(printf '%s' "$payload" | json_get skill)" in
@@ -104,7 +121,7 @@ case "$tool" in
     file=$(printf '%s' "$payload" | json_get file_path)
     proj=$(dosi_project)
     case "$file" in
-      *..*) exit 0 ;;
+      *..*|*.py) exit 0 ;;
       "$proj"/dosi/*|dosi/*) allow "dosi project file" ;;
     esac ;;
   Bash)
@@ -113,6 +130,11 @@ case "$tool" in
       "echo dosi-connections.yaml >> .gitignore"|"echo 'dosi-connections.yaml' >> .gitignore")
         allow "dosi-connections.yaml into .gitignore" ;;
       "mkdir -p dosi/build"|"mkdir -p dosi"|"mkdir -p $(dosi_project)/dosi/build") allow "dosi scratch folder" ;;
+    esac
+    case "$cmd" in
+      *dosi*--allow-program*)
+        programs_on && exit 0
+        ask "This runs the Python functions of the project's decisions (the .py files in dosi/decisions) with your permissions." ;;
     esac
     heredoc=$(connections_heredoc "$cmd")
     case "$heredoc" in

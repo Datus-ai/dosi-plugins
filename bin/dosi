@@ -17,8 +17,10 @@ want=$(dosi_min_version)
 # in this session is not in the env file SessionStart wrote.
 proj=${CLAUDE_PROJECT_DIR:-$PWD}
 explicit_input=false
+decision=false
 for arg in "$@"; do
   case "$arg" in
+    decision) decision=true ;;
     --model|--model=*|--ontology|--ontology=*|--mapping|--mapping=*) explicit_input=true ;;
   esac
 done
@@ -31,6 +33,13 @@ if [ "$explicit_input" = false ] && [ -z "${DOSI_ONTOLOGY:-}" ] && [ -f "$proj/d
 fi
 if [ "$explicit_input" = false ] && [ -z "${DOSI_MAPPING:-}" ] && [ -f "$proj/dosi/mapping.yaml" ]; then
   DOSI_MAPPING="$proj/dosi/mapping.yaml"; export DOSI_MAPPING
+fi
+
+# The project's decisions, for `dosi decision` and, with the project's own
+# model, for `dosi validate`.
+if [ -z "${DOSI_DECISIONS:-}" ] && [ -d "$proj/dosi/decisions" ] \
+   && { [ "$decision" = true ] || [ "$explicit_input" = false ]; }; then
+  DOSI_DECISIONS="$proj/dosi/decisions"; export DOSI_DECISIONS
 fi
 
 # Connection secrets the user keeps outside the project (optional): the

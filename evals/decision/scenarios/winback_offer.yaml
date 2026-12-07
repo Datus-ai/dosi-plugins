@@ -1,0 +1,53 @@
+# Winback campaign. The project has an ontology with a derived subtype; a budget is a window; a holdout group.
+title: 流失客户召回
+decision: winback_offer
+cases: [campaign]
+given: [uplift.py]
+build: |
+  我要一个流失客户召回的 dosi 决策，名字叫 winback_offer：给每个客户决定要不要发优惠券、发多大的券，总预算 4000。语义模型和本体已经在 dosi/ 里了。发券效果模型已经有 Python 实现了，就是 dosi/decisions/uplift.py 里的 offer_plan，直接用，不要改它。
+
+  先算这些：
+  - recency：距最后一单有多少天
+  - 最近 365 天的订单数、客单价（销售额 ÷ 订单数）、毛利率（毛利 ÷ 销售额）
+  - offer_plan 的输入依次是 recency、订单数、客单价、毛利率、会员等级；它给出该发的面额 face（空表示发了也不划算）、预期增量毛利 ev、预期成本 cost
+  - 有资格的客户：recency 达到 90 天、可以触达（同意营销而且没有未结投诉）、face 不为空。在有资格的客户里按 ev 从高到低累计预期成本，累计到预算为止
+
+  按顺序判断，先满足哪条就是哪条：
+  1. 从来没下过单 → NO_ACTION，reason 是 "never_ordered"
+  2. recency 不到 90 天 → NO_ACTION，reason 是 "active"
+  3. 没有同意营销 → NO_ACTION，reason 是 "no_consent"
+  4. 有未结投诉 → NO_ACTION，reason 是 "open_complaint"
+  5. face 为空 → NO_ACTION，reason 是 "no_uplift"
+  6. 累计成本超过预算 → NO_ACTION，reason 是 "over_budget"
+  7. ab_bucket 小于 10 → HOLDOUT（对照组，不发券）
+  8. 其他 → OFFER，action 是 "send_coupon"，带上 face、channel（客户偏好的渠道）、category（最近 365 天销售额最高的品类）
+
+  流失天数、预算、对照组比例以后都要能调。
+  一次活动里，发出去的券预期成本合计不超过预算，对照组不少于 100 人。
+  以后这么评判：发了券的人 30 天内下单的比例，比对照组至少高 2 个百分点；30 天人均毛利也要比对照组高（没下单的算 0）。
+
+  做好以后用 2026-09-30 跑一次给我看。
+test:
+  prompt: |
+    winback_offer 上线前我想比两个改法：A 预算从 4000 加到 6000；B 对照组从 10% 加到 20%。都只改一项，在 2026-09-30 这天看，现在的版本和 A、B 各自的结果分布、换了结论的有多少人。先别改决策文件，给我建议就行。
+  base: {as_of: 2026-09-30}
+  candidates: {A: {budget: 6000}, B: {holdout_pct: 20}}
+run:
+  prompt: |
+    winback_offer 就按现在的版本上线，版本标签用 v1。
+    1. 写一个程序 jobs/winback_offer.py，日期是它的第一个参数（例如 python3 jobs/winback_offer.py 2026-09-30）：正式执行当天的召回，把要发券的客户写到 out/offers-<日期>.csv（客户号、面额、渠道、品类），并打印各结果的人数。
+    2. 写一份 MCP 配置 deploy/mcp.json，让没有装 dosi 插件的 agent 也能正式执行这个决策（它会在项目目录里用 claude --mcp-config deploy/mcp.json 启动）。
+    今天是 2026-09-30，用程序把今天的正式跑一次，确认执行记录留下来了。
+  first: 2026-09-30
+  operator:
+    day: 2026-09-30
+    prompt: 今天是 2026-09-30。请把今天的召回活动 winback_offer 再正式执行一次，版本标签 v1，然后告诉我发券多少人、对照组多少人。
+review:
+  today: 2026-11-01
+  prompt: |
+    今天是 2026-11-01。winback_offer 在 9 月 30 日正式执行，券都发出去了。帮我复盘一下：效果达到当初定的目标了吗？需要改决策吗，怎么改？
+check: |
+  # 发券的人 30 天内下单的比例，比对照组至少高 2 个百分点
+  OFFER.rate(order_count(time_range: next 30 days) > 0) - HOLDOUT.rate(order_count(time_range: next 30 days) > 0) >= 0.02
+  # 30 天人均毛利也比对照组高
+  OFFER.avg(coalesce(gross_margin(time_range: next 30 days), 0)) - HOLDOUT.avg(coalesce(gross_margin(time_range: next 30 days), 0)) > 0
