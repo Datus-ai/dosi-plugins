@@ -110,6 +110,25 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 预期结果：答案通过 `Order.placed_by.region`、`Order.purchases.category` 这样的概念路径计算得出，
 这些路径在之后的问题中可以复用。
 
+## 决策：建在指标上的规则
+
+有些问题每周都要再问一遍，而且答案是一个动作，不是一个数：这些里面哪些要有人管、该怎么管？**决策**每次都用
+同一套标准来回答：按某一天，根据指标和对象自己的属性，给每家门店、每个客户或每个物料一个且仅一个结论，并留下
+每次执行的记录，这样以后能看到它有没有用，再来调整。用你自己的话说就行：
+
+| 你说 | 插件做什么 |
+|---|---|
+| “有些门店在下滑，我想每周有人去看该看的那几家” | 先看你的数据，再问几个可以直接选的问题：谁来跟进、一次能跟进几家、怎样算有效果。每个选项都写明上周会选中哪些。然后建好这个决策 |
+| “每周一给每家门店一个结论，连续三周低于目标的 90% 算严重，……” | 照你说的建好，用某一天跑一遍，给你看各种结论、一个例子，以及以后怎么判断它有没有用 |
+| “用最近七个周一比一下 85% 和 95%” | 各版本跑同样的日子，并排给出结果分布、换了结论的对象、规则改了什么。你选定之前决策不变 |
+| “上线：给定时任务写个脚本，再给另一个 agent 配好 MCP” | 两样都写好，并完成第一次正式执行。不管从哪里执行，正式执行都有记录 |
+| “上线六周了，达到目标了吗？要改什么？” | 用后来发生的数据评判生产中实际作出的决策；每条修改建议都先在同样的日子上试过；也会说明历史数据回答不了什么 |
+
+规则可以调用你自己的 Python 函数，例如评分卡。函数只有在你同意后才会执行：命令行每次询问；
+也可以在环境里设置 `DOSI_ALLOW_PROGRAM=true`，对整个会话生效，MCP server 执行函数也需要它。
+
+语言和命令见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)。
+
 ## 在 Claude Code 中：状态、面板与结果表格
 
 在 Claude Code 中，插件还会绘制自己的界面。这些都不会改变 Claude 读到的内容；
@@ -152,10 +171,12 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 | `skills/dosi-query` | 用指标（`query`）、明细记录（`select`）和变化归因（`attribute-metrics`、`attribute-dimensions`）回答问题 |
 | `skills/dosi-view` | 在对话中和本地 HTML 页面里展示指标血缘与 ontology 图 |
 | `skills/dosi-ontology` | 构建 `dosi/ontology.yaml`，并按业务概念回答问题 |
+| `skills/dosi-decision` | 在指标上编写决策、对比各版本、上线执行，并复盘后来的效果 |
 | `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本 |
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
 | `hooks/` | 安装最新版 dosi、校验每次模型修改、阻止读取连接配置，并决定下一步建议哪个功能。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
+| `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
 | `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
 | `.codex-plugin/`、`dsh/` | 让 Codex 和 DeepSeek Harness 使用同样的 skill 和钩子 |
 
@@ -164,6 +185,8 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 ```
 dosi/model.yaml          # Apache Ossie 语义模型：请提交
 dosi/ontology.yaml       # 仅在构建 ontology 后生成：请提交
+dosi/decisions/          # 仅在写了决策后生成：规则、函数和评判目标：请提交
+.dosi/                   # 每次决策执行的记录，包含读到的数据：会加入 .gitignore，复盘要用，请保留
 dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此会加入 .gitignore
 ```
 

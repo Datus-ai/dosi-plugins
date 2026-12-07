@@ -125,6 +125,30 @@ Expected: the answer is computed through concept paths such as
 `Order.placed_by.region` and `Order.purchases.category`, which you can
 reuse in later questions.
 
+## Decisions: rules over your metrics
+
+Some questions come back every week and end in an action, not in a number:
+which of these needs someone, and what should they do? A **decision** answers
+them the same way every time. It gives each store, customer or item exactly
+one outcome as of a day, from the metrics and its own properties, and keeps
+every run, so that you can see later whether it worked and change it. Say each
+of these in your own words:
+
+| You say | What happens |
+|---|---|
+| "Some stores are slipping. I want someone to look at the right ones every week" | Looks at your data, then asks a few questions with answers to pick from: who acts on it, how many they can handle, how you would see that it works. Each choice says what it would have flagged last week. Then it builds the decision |
+| "Every Monday, give each store a verdict: below 90% of target three weeks in a row is critical, …" | Builds it as you said, runs it on a day, and shows the outcomes, an example and what will show later whether it works |
+| "Compare 85% and 95% over the last seven Mondays" | Runs the versions over those days and shows, side by side, the outcomes, the ones that moved and what changed in the rule. The decision stays as it is until you pick one |
+| "Put it into production: a script for the scheduler, and an MCP config for our other agent" | Writes both and makes the first production run. Every production run is on record, whichever way it was made |
+| "It has been live for six weeks. Did it reach its target, and what should change?" | Judges what production decided by what happened afterwards, tries each change on those same days before suggesting it, and says what past data cannot tell |
+
+A rule may call your own Python functions, such as a scorecard. They run only
+after you say yes: each time on the command line, or once for the session with
+`DOSI_ALLOW_PROGRAM=true` in your environment, which the MCP server needs too.
+
+The language and the commands are documented in
+[Decisions](https://dosi.datus.ai/reference/decisions/).
+
 ## In Claude Code: status, pane and result tables
 
 In Claude Code the plugin also draws its own interface. None of it changes
@@ -176,10 +200,12 @@ supported yet; use key-pair auth or a password instead.
 | `skills/dosi-query` | Answers with metrics (`query`), records (`select`) and change attribution (`attribute-metrics`, `attribute-dimensions`) |
 | `skills/dosi-view` | Shows metric lineage and the ontology graph, in the chat and as a local HTML page |
 | `skills/dosi-ontology` | Builds `dosi/ontology.yaml` and answers questions by business concept |
+| `skills/dosi-decision` | Writes decisions over the metrics, compares their versions, puts them into production and reviews how they turned out |
 | `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask |
 | `agents/dosi-modeler`, `agents/dosi-ontologist` | Run modeling or ontology building in the background, when you ask for that |
 | `hooks/` | Installs the newest dosi release, validates every model edit, blocks reads of connection configs, and decides which feature to suggest next. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
+| `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and says whether it could decide, or what is missing |
 | `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
 | `.codex-plugin/`, `dsh/` | The same skills and hooks for Codex and DeepSeek Harness |
 
@@ -188,6 +214,8 @@ supported yet; use key-pair auth or a password instead.
 ```
 dosi/model.yaml          # Apache Ossie semantic model: commit it
 dosi/ontology.yaml       # only once you build an ontology: commit it
+dosi/decisions/          # only once you write a decision: the rule, its functions, its targets: commit it
+.dosi/                   # a record of every decision run, with the data it read: added to .gitignore, keep it for reviews
 dosi-connections.yaml    # generated connections; may hold secrets, so it is added to .gitignore
 ```
 

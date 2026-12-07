@@ -97,6 +97,14 @@ ctx="[dosi] Stage $stage · $where · found: ${found:-no connection config or lo
 [dosi] Next: $next
 [dosi] Rules: answer data questions with dosi's tools (MCP server dosi: run_query, select, describe_metric, ...; without it the CLI: dosi query/select/show), never with hand-written SQL over tables the model covers. Look at the warehouse only with the user's own client, never with a password on the command line. Never open profiles.yml, .env, dosi-connections.yaml or secrets.env, nor offer to: list connections with list_connections, and for a change tell the user which line to edit. Report errors as what happened / why / next step.
 [dosi] Write every line the user sees, short progress lines included, in the language the user writes in."
+# Decisions, only in a project that has some.
+decisions=$(find "$proj/dosi/decisions" -maxdepth 1 -name '*.decision' 2>/dev/null | head -n 5 | sed 's|.*/||; s|\.decision$||' | tr '\n' ' ' | sed 's/ $//')
+if [ -n "$decisions" ]; then
+  recorded="no production runs on record yet"
+  [ -d "$proj/.dosi/production" ] && recorded="production runs are on record in .dosi/production"
+  ctx="$ctx
+[dosi] Decisions in dosi/decisions: $decisions ($recorded). To change, test, run or review one, use the dosi-decision skill."
+fi
 current=$(dosi_current_version)
 latest=$(cat "$latest_file" 2>/dev/null)
 if [ -z "${DOSI_DEV_BIN_DIR:-}" ] && [ -n "$current" ] && [ -n "$latest" ] \

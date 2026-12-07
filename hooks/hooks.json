@@ -60,7 +60,7 @@
         ]
       },
       {
-        "matcher": "Bash|mcp__plugin_dosi_dosi__.*",
+        "matcher": "Bash|Skill|mcp__plugin_dosi_dosi__.*",
         "hooks": [
           {
             "type": "command",

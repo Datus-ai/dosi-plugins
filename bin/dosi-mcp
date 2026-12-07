@@ -7,6 +7,9 @@
 #
 #   model        dosi/model.yaml (+ dosi/ontology.yaml, dosi/mapping.yaml),
 #                relative to the project directory; none has to exist yet
+#   decisions    dosi/decisions/*.decision; the decision tools appear with the
+#                first one. Their Python functions run only when the user set
+#                DOSI_ALLOW_PROGRAM=true, which the server reads itself.
 #   connections  discovered like the CLI does (./dosi-connections.yaml first)
 #   secrets      ~/.config/dosi/secrets.env fills ${VAR}s (optional)
 #
@@ -38,4 +41,7 @@ fi
 # loads the model without them and picks them up once they are written.
 set -- --mcp-stdio --model dosi/model.yaml --ontology dosi/ontology.yaml \
   --mapping dosi/mapping.yaml --env-file "$(dosi_secrets_file)"
+# The decisions go in the environment: a dosi from before them ignores the
+# variable, where an unknown flag would keep the whole server from starting.
+export DOSI_DECISIONS=dosi/decisions
 RUST_LOG=${RUST_LOG:-warn} exec "$server" "$@"

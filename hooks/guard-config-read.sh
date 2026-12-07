@@ -10,8 +10,6 @@ DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 payload=$(cat)
 tool=$(printf '%s' "$payload" | json_get tool_name)
 
-guarded='(profiles\.yml|dosi-connections\.ya?ml|secrets\.env|\.snowsql/|\.databrickscfg|\.my\.cnf|\.mylogin\.cnf|\.pgpass|\.pg_service\.conf|\.datus/conf/agent\.yml|conf/agent\.yml|(^|[/[:space:]"'"'"'=])\.env(\.[A-Za-z0-9_-]+)?($|[[:space:]"'"'"';|&)]))'
-
 deny() {
   # printf with %s only: the blocked command must never be expanded or run.
   printf '%s\n' "Blocked: this opens a connection config or secrets file:" "  $1" \
@@ -28,7 +26,8 @@ deny() {
 # names the file are all fine. One awk program: macOS /bin/sh (bash 3.2)
 # cannot parse case patterns inside $(...), and awk tokenizes far better.
 first_bad_segment() {
-  printf '%s\n' "$1" | awk -v re="$guarded" '
+  printf '%s\n' "$1" | dosi_guarded="$dosi_guarded" awk '
+    BEGIN { re = ENVIRON["dosi_guarded"] }
     function strip(t) { gsub(/^["\047]+|["\047;)]+$/, "", t); return t }
     {
       line = $0
@@ -40,6 +39,14 @@ first_bad_segment() {
         while (k <= m && (w[k] == "" || w[k] ~ /^(do|then|else|!|time|sudo|command|exec|xargs)$/ || w[k] ~ /^[A-Za-z_][A-Za-z0-9_]*=/)) k++
         if (k > m) continue
         cmd = w[k]; sub(/.*\//, "", cmd)
+        # dosi opens its own configs, but a line of statistics it cannot read
+        # comes back in the error.
+        if (cmd == "dosi") for (j = k + 1; j <= m; j++) {
+          t = w[j]; gsub(/["\047\\]/, "", t)
+          if (t == "--expect-file") { t = w[j + 1]; gsub(/["\047\\]/, "", t) }
+          else if (!sub(/^--expect-file=/, "", t)) continue
+          if (" " t " " ~ re) { print segs[i]; exit }
+        }
         reader = cmd ~ /^(cat|tac|less|more|head|tail|bat|nl|grep|egrep|fgrep|rg|ag|ack|sed|awk|gawk|cut|sort|uniq|wc|strings|xxd|od|hexdump|base64|md5sum|sha256sum|cp|mv|scp|rsync|curl|wget|source|\.|python|python3|node|perl|ruby|php|jq|yq|diff|cmp|vi|vim|nano|emacs|code|open|tee|dd|iconv|column|paste|join|tr|zip|tar|gzip)$/
         pattern_first = cmd ~ /^(grep|egrep|fgrep|rg|ag|ack|sed|awk|gawk)$/
         seen_pattern = 0
@@ -74,7 +81,7 @@ case "$tool" in
     if printf '%s\n' "$patch" | grep -Eq '^\*\*\* (Add|Update|Delete) File: .*secrets\.env'; then
       secret_write "secrets.env"
     fi
-    if printf '%s\n' "$patch" | grep -Eq '^\*\*\* (Update|Delete) File: .*('"$guarded"')'; then
+    if printf '%s\n' "$patch" | grep -Eq '^\*\*\* (Update|Delete) File: .*('"$dosi_guarded"')'; then
       deny "$(printf '%s\n' "$patch" | grep -E '^\*\*\* (Update|Delete) File: ' | head -n 1)"
     fi ;;
   Write|Edit|MultiEdit|NotebookEdit)
@@ -93,7 +100,7 @@ case "$tool" in
     for key in file_path path pattern glob; do
       v=$(printf '%s' "$payload" | json_get "$key")
       [ -n "$v" ] || continue
-      if printf '%s\n' "$v" | grep -Eq "$guarded"; then deny "$v"; fi
+      if printf '%s\n' "$v" | grep -Eq "$dosi_guarded"; then deny "$v"; fi
     done ;;
   Bash)
     cmd=$(printf '%s' "$payload" | json_get command)
@@ -101,7 +108,7 @@ case "$tool" in
        printf '%s' "$cmd" | grep -Eq '>|\btee\b|\bcp\b|\bmv\b|\btouch\b|sed[[:space:]]+-i|\bchmod\b'; then
       secret_write "$cmd"
     fi
-    printf '%s\n' "$cmd" | grep -Eq "$guarded" || exit 0
+    printf '%s\n' "$cmd" | grep -Eq "$dosi_guarded" || exit 0
     # Judge each pipeline segment on its own: `dosi migrate conf ...` and
     # `test -f ~/.dbt/profiles.yml` are fine, `cat`/`grep`/`head` are not.
     bad=$(first_bad_segment "$cmd")

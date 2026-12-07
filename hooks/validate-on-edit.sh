@@ -1,6 +1,6 @@
 #!/bin/sh
 # PostToolUse (Write | Edit | MultiEdit | Bash): every change to dosi/*.yaml
-# is validated at once — whether the editor tool wrote it or a Bash command
+# and dosi/decisions/*.decision is validated at once — whether the editor tool wrote it or a Bash command
 # did (sed -i, a heredoc, a script). Problems go back to Claude (exit 2) to
 # fix silently; the user hears about it only if repair keeps failing.
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -13,19 +13,20 @@ tool=$(printf '%s' "$payload" | json_get tool_name)
 proj=$(dosi_project)
 if [ "$tool" = apply_patch ]; then
   # Codex: the patch text names the files it touched.
-  printf '%s' "$payload" | json_get command | grep -Eq '^\*\*\* (Add|Update) File: .*dosi/[^[:space:]]*\.ya?ml' || exit 0
+  printf '%s' "$payload" | json_get command | grep -Eq '^\*\*\* (Add|Update) File: .*dosi/[^[:space:]]*\.(ya?ml|decision)' || exit 0
   file="dosi/(patch)"
 elif [ "$tool" = Bash ]; then
   cmd=$(printf '%s' "$payload" | json_get command)
-  # Only commands that can have written a model file: one naming a
-  # dosi/*.yaml together with something that writes.
-  printf '%s' "$cmd" | grep -Eq 'dosi/[^[:space:]"'"'"']*\.ya?ml' || exit 0
+  # Only commands that can have written such a file: one naming it
+  # together with something that writes.
+  printf '%s' "$cmd" | grep -Eq 'dosi/[^[:space:]"'"'"']*\.(ya?ml|decision)' || exit 0
   printf '%s' "$cmd" | grep -Eq '(^|[^0-9])>|sed[[:space:]]+(-[a-zA-Z]*i|--in-place)|\btee\b|\bmv\b|\bcp\b|python|perl|ruby|node|yq' || exit 0
   file="dosi/(bash)"
 else
   file=$(printf '%s' "$payload" | json_get file_path)
   case "$file" in
     "$proj"/dosi/*.yaml|"$proj"/dosi/*.yml|dosi/*.yaml|dosi/*.yml) ;;
+    "$proj"/dosi/*.decision|dosi/*.decision) ;;
     *) exit 0 ;;
   esac
 fi
@@ -38,12 +39,17 @@ set --
 [ -f "$onto" ] && set -- "$@" --ontology "$onto"
 [ -f "$mapping" ] && set -- "$@" --mapping "$mapping"
 [ $# -gt 0 ] || exit 0
+# The decisions read the model: a change to either can break them.
+for d in "$proj"/dosi/decisions/*.decision; do
+  [ -f "$d" ] && set -- "$@" --decisions "$proj/dosi/decisions"
+  break
+done
 
 dosi="$DOSI_LIB_ROOT/bin/dosi"
 errf="${TMPDIR:-/tmp}/dosi-validate.$$"
 # stdout is the JSON verdict; stderr carries notes and warnings that must not
 # corrupt it.
-out=$(unset DOSI_MODEL DOSI_ONTOLOGY DOSI_MAPPING; "$dosi" "$@" --format json validate 2>"$errf")
+out=$(unset DOSI_MODEL DOSI_ONTOLOGY DOSI_MAPPING DOSI_DECISIONS; "$dosi" validate "$@" --format json 2>"$errf")
 rc=$?
 err=$(cat "$errf" 2>/dev/null); rm -f "$errf"
 [ $rc -eq 3 ] && exit 0   # binary still installing: nothing to check yet

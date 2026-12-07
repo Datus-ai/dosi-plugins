@@ -16,7 +16,9 @@
 #   dosi-progress answer <ask> <yes|later|never>
 #   dosi-progress record <event> [n]    connected | model | queried | answered |
 #                                       select | ambiguous | lineage | ontology |
-#                                       entity_question | datasets <n> | relationships <n>
+#                                       entity_question | datasets <n> | relationships <n> |
+#                                       decision (this turn works on a decision: its
+#                                       queries answer no question, and nothing is offered)
 #   dosi-progress turn                  the turn ended: one answer if it queried
 #   dosi-progress dismiss <hint>        never show that hint again
 #   dosi-progress status                the raw state, for /dosi and debugging
@@ -137,6 +139,7 @@ case "$cmd" in
     # The answer being written counts, and one hint per turn at most.
     if [ "${1:-}" = --pending ]; then
       [ "$(num hinted_turn)" -ge 1 ] && exit 0
+      [ "$(num decision_turn)" -ge 1 ] && exit 0
       [ "$(num queried)" -ge 1 ] && PENDING_ANSWER=1
       out=$(next)
       [ -n "$out" ] && [ -z "${PEEK:-}" ] && set_ hinted_turn 1
@@ -147,7 +150,9 @@ case "$cmd" in
   turn)
     # A user question counts once however many queries answered it: the
     # hints wait for a few questions, not a few calls (one analysis ran 15).
-    if [ "$(num queried)" -ge 1 ]; then incr answered; set_ queried 0; fi
+    [ "$(num queried)" -ge 1 ] && [ "$(num decision_turn)" -lt 1 ] && incr answered
+    set_ queried 0
+    set_ decision_turn 0
     set_ hinted_turn 0 ;;
   peek) PEEK=1 next ;;
   answer)
@@ -162,6 +167,7 @@ case "$cmd" in
     case "$ev" in
       connected|model|lineage|ontology) set_ "$ev" 1 ;;
       queried) set_ queried 1 ;;
+      decision) set_ decision_turn 1 ;;
       answered) incr answered ;;
       select) incr selects ;;
       ambiguous) incr ambiguous ;;
