@@ -108,8 +108,14 @@ see the data and they cannot.
 **Look first**, for a few queries and no longer: the metrics, the subject and
 its properties, the latest day with data, and how the likely signals are
 spread (`run_query`). Then you can ask about their case instead of about
-decisions in general. When the model has
-no metric for what they want, say so now, and what could stand in for it.
+decisions in general. When the model has no metric for what they want, say so
+now, and what could stand in for it.
+
+A decision knows what is in the data, and nothing else. What only the user
+keeps track of (what they own now, whom they called last week) is not there,
+and a decision that has to be told it each time cannot run by itself. Do not
+offer such a design, nor pass such a list in as thresholds: judge each subject
+by what the data says about it, and tell them which record would allow more.
 
 **What has to be settled**, and who knows it:
 
