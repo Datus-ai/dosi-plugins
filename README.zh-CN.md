@@ -125,7 +125,7 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 规则可以调用你自己的 Python 函数，例如评分卡。函数只有在你同意后才会执行：命令行每次询问；
 也可以在环境里设置 `DOSI_ALLOW_PROGRAM=true`，对整个会话生效，MCP server 执行函数也需要它。
 
-语言和命令见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)；`evals/decision/` 里有六个完整场景和评分方法。
+语言和命令见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)。
 
 ## 在 Claude Code 中：状态、面板与结果表格
 

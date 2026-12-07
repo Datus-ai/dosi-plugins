@@ -108,6 +108,7 @@ def main():
 
         (server,) = json.loads(blocks("running.md", "json")[0])["mcpServers"].values()
         run_over_mcp(project, server)
+        check_mcp(project, server)
         if importlib.util.find_spec("dosi_engine"):
             program = project / "jobs/store_check.py"
             program.parent.mkdir()
@@ -120,6 +121,37 @@ def main():
         runs = json.loads(dosi(project, "decision", "runs", "store_check", "--production", *with_model[2:], "--format", "json"))
         print("production runs on record:", runs["runs_total"])
         print("decision examples: all run")
+
+
+def check_mcp(project, server):
+    """`dosi-check-mcp` says ready only of a configuration that could decide."""
+    def verdict(args=(), without=(), env=None):
+        entry = {**server, "args": [a for a in server["args"] if a not in without] + list(args), "env": env or {}}
+        (project / "mcp.json").write_text(json.dumps({"mcpServers": {"decisions": entry}}))
+        done = subprocess.run([sys.executable, ROOT / "bin/dosi-check-mcp", "mcp.json"], cwd=project, capture_output=True, text=True,
+                              env={**os.environ, "PATH": f"{BIN}:{os.environ['PATH']}", "RUST_LOG": "error"})
+        return done.returncode, done.stdout + done.stderr
+
+    # One of the decisions calls Python functions.
+    code, text = verdict()
+    assert code == 1 and "store_trend calls Python functions" in text, text
+    for allowed in (verdict(["--allow-program"]), verdict(env={"DOSI_ALLOW_PROGRAM": "true"})):
+        assert allowed[0] == 0 and "ready" in allowed[1], allowed[1]
+    code, text = verdict(without=["--decisions", "dosi/decisions"])
+    assert code == 1 and "no decision to run" in text, text
+    (project / "dosi/model.yaml").rename(project / "model.yaml")
+    code, text = verdict(["--allow-program"])
+    assert code == 1 and "no_model" in text, text
+    (project / "dosi/model.yaml").write_text((project / "model.yaml").read_text().replace("sales_target", "target_amount"))
+    code, text = verdict(["--allow-program"])
+    assert code == 1 and "reads what the model does not have" in text, text
+    (project / "model.yaml").rename(project / "dosi/model.yaml")
+    connections = (project / "dosi-connections.yaml").read_text()
+    (project / "dosi-connections.yaml").write_text("datasources:\n  warehouse: {type: duckdb, uri: \"${DOSI_DOCS_DB}\"}\n")
+    code, text = verdict(["--allow-program"])
+    assert code == 1 and "no connection is ready" in text and "DOSI_DOCS_DB" in text, text
+    (project / "dosi-connections.yaml").write_text(connections)
+    print("dosi-check-mcp: ready only when it could decide")
 
 
 def run_over_mcp(project, server):

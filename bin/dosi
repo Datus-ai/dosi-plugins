@@ -36,10 +36,17 @@ if [ "$explicit_input" = false ] && [ -z "${DOSI_MAPPING:-}" ] && [ -f "$proj/do
 fi
 
 # The project's decisions, for `dosi decision` and, with the project's own
-# model, for `dosi validate`.
-if [ -z "${DOSI_DECISIONS:-}" ] && [ -d "$proj/dosi/decisions" ] \
-   && { [ "$decision" = true ] || [ "$explicit_input" = false ]; }; then
-  DOSI_DECISIONS="$proj/dosi/decisions"; export DOSI_DECISIONS
+# model and at least one decision, for `dosi validate`.
+if [ -z "${DOSI_DECISIONS:-}" ]; then
+  set_decisions=$decision
+  if [ "$explicit_input" = false ]; then
+    for file in "$proj"/dosi/decisions/*.decision; do
+      [ -f "$file" ] && set_decisions=true
+    done
+  fi
+  if [ "$set_decisions" = true ]; then
+    DOSI_DECISIONS="$proj/dosi/decisions"; export DOSI_DECISIONS
+  fi
 fi
 
 # Connection secrets the user keeps outside the project (optional): the

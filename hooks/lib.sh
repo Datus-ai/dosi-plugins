@@ -2,6 +2,9 @@
 # POSIX sh: hooks run under whatever /bin/sh the machine has, and jq is
 # optional (a sed fallback reads the few flat string fields we need).
 
+# The files only dosi and the user open: connection configs and secrets.
+dosi_guarded='(profiles\.yml|dosi-connections\.ya?ml|secrets\.env|\.snowsql/|\.databrickscfg|\.my\.cnf|\.mylogin\.cnf|\.pgpass|\.pg_service\.conf|\.datus/conf/agent\.yml|conf/agent\.yml|(^|[/[:space:]"'"'"'=])\.env(\.[A-Za-z0-9_-]+)?($|[[:space:]"'"'"';|&)]))'
+
 # Plugin root: the directory holding .claude-plugin/. Callers set
 # DOSI_LIB_ROOT before sourcing when CLAUDE_PLUGIN_ROOT is not exported
 # (bin/ wrappers run inside Bash tool calls, where it is not).

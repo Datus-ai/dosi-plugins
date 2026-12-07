@@ -67,9 +67,14 @@ dosi decision run store_check --mapping dosi/mapping.yaml --decisions dosi/decis
 
 (`--model dosi/model.yaml` when the project has no ontology, and
 `--allow-program` when the decision calls Python functions.) stdout is one
-JSON object like the Python dict, with `log`; a refused run exits non-zero
-with the error. Run it from the project directory: logs go to `.dosi` in the
-current one. `--strict` also exits non-zero when an `expect` fails.
+JSON object like the Python dict, with `log`, but its `subjects` are only the
+first 20 rows. Act on `<log>/subjects.jsonl`, which has every row, one JSON
+object per line. A refused run exits non-zero with the error. Run it from the
+project directory: logs go to `.dosi` in the current one. `--strict` also
+exits non-zero when an `expect` fails.
+
+Always pass the day. Left out, it is today in UTC, which at seven in the
+morning in Shanghai is yesterday.
 
 Where the program runs, dosi must be installed
 (`curl -fsSL https://dosi.datus.ai/install.sh | sh`); the copy inside the
@@ -106,7 +111,7 @@ In Claude Code with this plugin, `run_decision` is there as soon as
 
 Check the file before you hand it over, from the project directory:
 `dosi-check-mcp .mcp.json` starts the server it names, as the agent would, and
-prints the decisions and connections it offers. It decides nothing.
+says what it could decide or what is missing. It decides nothing.
 
 A production run is then `run_decision` with `{"name": "store_check", "as_of":
 "2026-11-30", "production": true, "label": "v1"}`. Its answer has the counts,

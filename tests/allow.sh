@@ -76,6 +76,18 @@ check allow 'dosi decision check .dosi/production/store_check --connection wareh
 check allow 'dosi decision check .dosi/production/store_check --expect-file dosi/decisions/store_check.check --connection warehouse'
 check allow 'dosi decision rows .dosi/production/store_check --outcome WARNING --show "net_sales(time_range: next 7 days) / sales" --connection warehouse'
 check ask 'dosi decision run store_check --log /tmp/x --connection warehouse'
+# A word is what the shell makes of it, whatever is quoted in it.
+check allow "dosi query --metrics 'revenue' --where=\"customers.region = 'north'\""
+check ask 'dosi decision run store_check --log ""/tmp/x'
+check ask 'dosi decision run store_check --log "/"tmp/x'
+check ask "dosi lineage view --out=''/tmp/x.html"
+check ask 'dosi lineage view --out ".".''/x.html'
+check ask '"dosi" validate'
+check ask "'dosi validate'"
+check ask 'dosi validate "unclosed'
+# A file only dosi and the user open is nobody's argument.
+check ask 'dosi decision check .dosi/production/store_check --expect-file .env'
+check ask 'dosi decision check .dosi/production/store_check --expect-file "dosi-connections.yaml"'
 # Their Python runs only with the user's yes: asked for, not left to other rules.
 decide() {
   want=$1 programs=$2 payload=$3
@@ -89,15 +101,35 @@ run='{"tool_name":"mcp__plugin_dosi_dosi__run_decision","tool_input":{"name":"cr
 cli='{"tool_name":"Bash","tool_input":{"command":"dosi decision run credit --connection warehouse --allow-program"}}'
 decide ask '' "$cli"
 decide ask false "$cli"
+for flag in '--\"allow-program\"' "--allow-'program'" '--allow-pro\\gram' "'--allow-program'"; do
+  decide ask '' '{"tool_name":"Bash","tool_input":{"command":"dosi decision run credit --connection warehouse '"$flag"'"}}'
+done
 decide normal true "$cli"
 decide allow '' "$run"
 decide allow true "$run"
 printf 'use python "card.py"\n' > "$proj/dosi/decisions/credit.decision"
 decide allow '' "$run"
 decide normal true "$run"
+printf 'use # the scorecard\n  python "card.py"\n' > "$proj/dosi/decisions/credit.decision"
+decide normal true "$run"
 decide allow true '{"tool_name":"mcp__plugin_dosi_dosi__list_decision_runs","tool_input":{}}'
 decide allow '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/credit.decision"}}'
 decide normal '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/card.py"}}'
 decide normal true '{"tool_name":"Edit","tool_input":{"file_path":"'"$proj"'/dosi/decisions/card.py"}}'
 rm -rf "$proj"
+# The config-read guard holds whatever permissions are given.
+guard() {
+  want=$1 cmd=$2
+  payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$cmd")
+  if printf '%s' "$payload" | sh "$here/hooks/guard-config-read.sh" 2>/dev/null; then got=pass; else got=deny; fi
+  if [ "$got" != "$want" ]; then echo "FAIL want=$want got=$got: $cmd"; fails=$((fails + 1)); fi
+}
+guard deny 'cat dosi-connections.yaml'
+guard deny 'cd app && head -3 .env'
+guard deny 'dosi decision check .dosi/run/x/y --expect-file .env'
+guard deny 'dosi decision check .dosi/run/x/y --expect-file="profiles.yml"'
+guard pass 'dosi decision check .dosi/run/x/y --expect-file dosi/decisions/x.check'
+guard pass 'dosi --connections dosi-connections.yaml connection list'
+guard pass 'test -f .env && echo exists'
+guard pass 'cat dosi/environment.md'
 [ $fails -eq 0 ] && echo "allow-dosi.sh: all cases pass" || exit 1

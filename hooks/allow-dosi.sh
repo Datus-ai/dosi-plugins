@@ -3,7 +3,7 @@
 # permission prompt. Allowed:
 #   * dosi's MCP tools (mcp__plugin_dosi_dosi__*): they read the model and
 #     run only the queries it defines. Except run_decision when the server may
-#     run Python (DOSI_ALLOW_PROGRAM) and a decision here has some;
+#     run Python (DOSI_ALLOW_PROGRAM) and a decision here mentions any;
 #   * the plugin's skills (dosi:*), and reading its own files and dosi's
 #     bundled examples;
 #   * writing dosi/** in the project with the file editor, except Python: that
@@ -11,7 +11,8 @@
 #   * one plain command of the plugin's (dosi, dosi-progress, dosi-reconcile,
 #     dosi-fill-derived, dosi-upgrade): quoted arguments are fine, but no $,
 #     backquote, redirection, pipe, chaining, glob, second line, or path
-#     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path).
+#     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path), and
+#     no file the config-read guard keeps closed: an error can quote a line.
 #     `--allow-program` runs the project's Python: it always takes the user's
 #     yes, or DOSI_ALLOW_PROGRAM=true and the normal permission flow;
 #   * writing dosi-connections.yaml with a quoted here-document (the file
@@ -42,36 +43,42 @@ programs_on() {
   case "${DOSI_ALLOW_PROGRAM:-}" in ''|0|n|no|f|false|off) return 1 ;; esac
 }
 
-# "yes" when $1 is one plain plugin command. Quoted strings are set aside
-# first: single quotes are literal; double quotes may not hold $, ` or \.
+# "yes" when $1 is one plain plugin command. Each word is judged as the shell
+# hands it over, quotes removed: `--"allow-program"` is --allow-program and
+# ""/tmp/x a path. Single quotes are literal; double quotes may not hold $, `
+# or \; outside quotes only plain characters may stand.
 plain_command() {
-  printf '%s\n' "$1" | LC_ALL=C awk '
-    NR > 1 { bad = 1 }
-    NR == 1 { line = $0 }
+  printf '%s\n' "$1" | LC_ALL=C dosi_guarded="$dosi_guarded" awk '
+    function refuse() { verdict = "no"; exit }
+    function word(    t) {
+      if (!open) return
+      n++
+      if (n == 1 && (quoted || w !~ /^(dosi|dosi-progress|dosi-reconcile|dosi-fill-derived|dosi-upgrade)$/)) refuse()
+      t = w; gsub(range, "D", t)
+      if (t ~ /\.\./ || t ~ /^[\/~]/ || t ~ /^-[^ =]*=[\/~]/) refuse()
+      if (w ~ /^--allow-program/) refuse()
+      if (" " w " " ~ guarded) refuse()
+      w = ""; open = 0; quoted = 0
+    }
     # A period START..END (attribute-metrics --baseline) is not a path.
-    BEGIN { d = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"; range = d "\\.\\." d }
-    END {
-      if (bad) { print "no"; exit }
-      s = line; out = ""
+    BEGIN { d = "[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]"; range = d "\\.\\." d; verdict = "yes"; guarded = ENVIRON["dosi_guarded"] }
+    NR > 1 { refuse() }
+    {
+      s = $0
       while (length(s) > 0) {
-        c = substr(s, 1, 1)
+        c = substr(s, 1, 1); s = substr(s, 2)
         if (c == "\047" || c == "\"") {
-          r = substr(s, 2); k = index(r, c)
-          if (k == 0) { print "no"; exit }
-          body = substr(r, 1, k - 1)
-          if (c == "\"" && body ~ /[$`\\]/) { print "no"; exit }
-          b = body; gsub(range, "", b)
-          if (body ~ /^[\/~]/ || b ~ /\.\./) { print "no"; exit }
-          out = out "Q"; s = substr(r, k + 1); continue
-        }
-        out = out c; s = substr(s, 2)
+          k = index(s, c); if (k == 0) refuse()
+          body = substr(s, 1, k - 1); s = substr(s, k + 1)
+          if (c == "\"" && body ~ /[$`\\]/) refuse()
+          w = w body; open = 1; quoted = 1
+        } else if (c == " ") word()
+        else if (c ~ /[A-Za-z0-9_.,:=\/@%+-]/) { w = w c; open = 1 }
+        else refuse()
       }
-      if (out !~ /^(dosi|dosi-progress|dosi-reconcile|dosi-fill-derived|dosi-upgrade)( |$)/) { print "no"; exit }
-      if (out ~ /[^A-Za-z0-9 _.,:=\/@%+Q-]/) { print "no"; exit }
-      gsub(range, "D", out)
-      if (out ~ /\.\./ || out ~ /(^| |=)\//) { print "no"; exit }
-      print "yes"
-    }'
+      word()
+    }
+    END { print (n > 0 ? verdict : "no") }'
 }
 
 # "yes" when $1 writes dosi-connections.yaml with a quoted here-document and
@@ -102,7 +109,9 @@ connections_heredoc() {
 
 case "$tool" in
   mcp__plugin_dosi_dosi__run_decision)
-    programs_on && grep -Eqs '^[[:space:]]*use[[:space:]]+python' "$(dosi_project)"/dosi/decisions/*.decision && exit 0
+    # The word anywhere, not `use python` on a line: a comment or a line break
+    # may stand between the two.
+    programs_on && grep -qs python "$(dosi_project)"/dosi/decisions/*.decision && exit 0
     allow "dosi MCP tool" ;;
   mcp__plugin_dosi_dosi__*) allow "dosi MCP tool" ;;
   Skill)
@@ -131,7 +140,7 @@ case "$tool" in
         allow "dosi-connections.yaml into .gitignore" ;;
       "mkdir -p dosi/build"|"mkdir -p dosi"|"mkdir -p $(dosi_project)/dosi/build") allow "dosi scratch folder" ;;
     esac
-    case "$cmd" in
+    case "$(printf '%s' "$cmd" | tr -d "\"'\\\\")" in
       *dosi*--allow-program*)
         programs_on && exit 0
         ask "This runs the Python functions of the project's decisions (the .py files in dosi/decisions) with your permissions." ;;

@@ -102,9 +102,16 @@ Strings take single or double quotes. There is no `case`, `==`, `&&`, `%` or
 `.method()`.
 
 **Nulls** follow SQL: a condition that reads a null is not true, and the next
-branch is tried. Reducers skip nulls. A sum over no rows is null, a count is
-0: write `coalesce(net_sales(…), 0)` where no rows means zero, and give truly
-missing data a branch.
+branch is tried. `sum avg min max count stddev` skip nulls; `all` and `any` do
+not: `all(weeks < floor)` with one empty week is unknown, unless another week
+already makes it false. A sum over no rows is null, a count is 0: write
+`coalesce(net_sales(…), 0)` where no rows means zero, and give truly missing
+data a branch.
+
+**Errors.** Every condition is computed for every row, also behind the branch
+that decided it. A function that raises, or a string compared with a number,
+costs the row its outcome wherever it stands: guard it with
+`score(if net > 0 then net else null)`.
 
 **Windows** look at all rows of the run, on one day, and go in a `let`:
 

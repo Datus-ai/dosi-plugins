@@ -4,8 +4,10 @@
     dosi-check-mcp deploy/mcp.json
 
 Starts each dosi-server the file names, from the current directory, as an
-agent with the file would, and asks what it offers. It decides nothing and
-leaves no log. Exits non-zero when a server does not answer or has no decision.
+agent with the file would, and asks whether it could decide: the model loads,
+each decision finds what it reads in it, its Python functions may run, and a
+connection has all it needs. It decides nothing, asks the warehouse nothing
+and leaves no log. Exits non-zero when something is missing.
 """
 import json
 import os
@@ -15,7 +17,7 @@ import threading
 
 
 def ask(server):
-    """What a client learns from the server: its tools, connections and decisions."""
+    """What a client learns from the server: its connections, its decisions as it describes them, and what keeps it from deciding."""
     env = {k: v for k, v in os.environ.items() if not k.startswith("DOSI_")}
     process = subprocess.Popen([server["command"], *server.get("args", [])], env={**env, **server.get("env", {})},
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
@@ -34,18 +36,48 @@ def ask(server):
                 return reply["result"]
         raise OSError(process.stderr.read().strip() or "the server ended without an answer")
 
-    def tool(number, name):
-        result = call(number, "tools/call", {"name": name, "arguments": {}})
-        return json.loads(result["content"][0]["text"])
+    def tool(name, /, **arguments):
+        """The tool's answer, or None after noting its error."""
+        result = call(name + str(arguments), "tools/call", {"name": name, "arguments": arguments})
+        text = result["content"][0]["text"]
+        if not result.get("isError"):
+            return json.loads(text)
+        try:
+            error = json.loads(text)["error"]
+            text = f"{error['code']}: {error['message']}"
+        except (ValueError, KeyError, TypeError):
+            pass
+        problems.append(f"{name}: {text}")
+
+    problems = []
 
     try:
         call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "dosi-check-mcp", "version": "1"}})
         send({"method": "notifications/initialized"})
         tools = [t["name"] for t in call(2, "tools/list", {})["tools"]]
-        return tools, tool(3, "list_connections"), tool(4, "list_decisions") if "list_decisions" in tools else []
+        if "run_decision" not in tools:
+            problems.append("it offers no decision to run (--decisions?)")
+        tool("list_metrics")
+        listed = tool("list_decisions") or [] if "list_decisions" in tools else []
+        described = [d for d in (tool("describe_decision", name=d["name"]) for d in listed) if d]
+        programs = "--allow-program" in server.get("args", []) or env_says_yes(server.get("env", {}).get("DOSI_ALLOW_PROGRAM"))
+        for decision in described:
+            unread = [r["read"] for r in decision["reads"]["metrics"] if "query" not in r]
+            if unread and not any(p.startswith("list_metrics") for p in problems):
+                problems.append(f"{decision['name']} reads what the model does not have: {', '.join(unread)}")
+            if decision["programs"] and not programs:
+                problems.append(f"{decision['name']} calls Python functions, which this server refuses (--allow-program)")
+        connections = tool("list_connections") or []
+        if not any(c.get("status") == "ready" for c in connections):
+            problems.append("no connection is ready")
+        return connections, described, problems
     finally:
         timer.cancel()
         process.kill()
+
+
+def env_says_yes(value):
+    return (value or "").lower() not in ("", "0", "n", "no", "f", "false", "off")
 
 
 def main():
@@ -59,17 +91,21 @@ def main():
             print(f"{name}: not a dosi-server, not started")
             continue
         try:
-            tools, connections, decisions = ask(server)
+            connections, decisions, problems = ask(server)
         except (OSError, KeyError, ValueError) as error:
             print(f"{name}: does not start: {error}")
             failed = True
             continue
-        ready = "run_decision" in tools and bool(decisions)
-        failed |= not ready
-        print(f"{name}: {'ready' if ready else 'starts, but offers no decision to run (--decisions?)'}")
-        print(f"  decisions: {', '.join(d['name'] for d in decisions) or 'none'}")
-        print(f"  Python functions: {'run' if '--allow-program' in server.get('args', []) else 'refused (no --allow-program)'}")
-        print(f"  connections: {json.dumps(connections, ensure_ascii=False)[:400]}")
+        failed |= bool(problems)
+        print(f"{name}: {'starts, but cannot decide yet' if problems else 'ready'}")
+        for problem in problems:
+            print(f"  - {problem}")
+        for decision in decisions:
+            functions = f" (runs {', '.join(decision['programs'])})" if decision["programs"] else ""
+            print(f"  decision: {decision['name']}{functions}")
+        for connection in connections:
+            missing = f", set {', '.join(connection['missing_env'])}" if connection.get("missing_env") else ""
+            print(f"  connection: {connection.get('name')}: {connection.get('status')}{missing}")
     sys.exit(failed)
 
 
