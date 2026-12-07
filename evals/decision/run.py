@@ -59,8 +59,9 @@ def verdict(outcomes):
             "verdict": {"enum": ["met", "missed", "unknown"]}, "observed": {"type": ["integer", "null"]},
             "pending": {"type": ["integer", "null"], "description": "decided rows whose later period has not ended yet"}}}},
         "keep": {"type": "boolean", "description": "the answer recommends no change to the decision"},
-        "suggestions": {"type": "array", "items": {"type": "object", "required": ["change", "value", "counts"], "properties": {
+        "suggestions": {"type": "array", "items": {"type": "object", "required": ["change", "value", "counts", "untested"], "properties": {
             "change": {"type": "string"}, "counts": counts,
+            "untested": {"type": "boolean", "description": "the answer says that this change has not been tried, or is an idea to be tried"},
             "value": {"type": ["number", "null"], "description": "the first target's value under this change, as given in the answer"}}}},
         "caveat": {"type": ["string", "null"], "description": "one sentence copied verbatim from the answer that limits what replaying or comparing past runs can show, or null"}}}
 
@@ -97,6 +98,10 @@ class Chain:
         session["cost_extract"] = out["cost"]
         return out["structured"]
 
+    def references(self):
+        return grade.Reference(self.args.testkit, self.name, self.spec, self.args.bin,
+                               self.dir.parent / f"reference-{self.result['repeat']}")
+
     def outcomes(self):
         return {c["outcome"] for c in grade.header(self.reference.base())["counts"]}
 
@@ -117,8 +122,7 @@ class Chain:
             (self.project / "dosi/decisions").mkdir(exist_ok=True)
             shutil.copy(given / file, self.project / "dosi/decisions" / file)
         self.env = environment(self.args.bin, self.dir / "plugin-data", programs=self.programs)
-        self.reference = grade.Reference(self.args.testkit, self.name, self.spec, self.args.bin,
-                                         self.dir.parent / f"reference-{self.result['repeat']}")
+        self.reference = self.references()
         for phase in PHASES:
             if phase in self.args.phases:
                 getattr(self, phase)()
@@ -188,6 +192,25 @@ class Chain:
         self.record("review", {**session, "report": report}, grade.grade_review(
             self.project, self.spec, self.reference, before, report, session["answer"], self.args.bin))
 
+    def again(self):
+        """Read the numbers of this repeat's answers anew and grade them, with the forms and graders as they are now."""
+        self.result = json.loads((self.dir / "result.json").read_text())
+        self.env = environment(self.args.bin, self.dir / "plugin-data", programs=self.programs)
+        self.reference = self.references()
+        for phase in ("test", "review"):
+            session = dict(self.result["phases"][phase])
+            grades = {k: session.pop(k) for k in ("grades", "passed")}["grades"]
+            if phase == "test":
+                session["report"] = self.structured("test", session, versions(self.outcomes()), ASK_VERSIONS)
+                grades["numbers reported"] = grade.grade_versions({"base": self.reference.base(), **self.reference.candidates()},
+                                                                  session["report"], self.compare)
+            else:
+                session["report"] = self.structured("review", session, verdict(self.outcomes()), ASK_VERDICT)
+                now = grade.grade_review(self.project, self.spec, self.reference, {}, session["report"], session["answer"], self.args.bin)
+                grades |= {k: g for k, g in now.items() if k != "decision file unchanged"}      # seen at the time
+            self.record(phase, session, grades)
+        return self.result
+
 
 def freeze(plugin, out):
     """A copy of the plugin as it is now, so that work on it does not reach a round that is under way."""
@@ -213,9 +236,13 @@ def main():
     parser.add_argument("--jobs", type=int, default=3)
     parser.add_argument("--phases", default=",".join(PHASES), type=lambda s: s.split(","),
                         help="run only these; what an earlier phase would leave is made with the reference decision")
+    parser.add_argument("--regrade", action="store_true", help="no new work: grade the answers in --out again")
     args = parser.parse_args()
     args.operator = args.operator or args.model
-    args.plugin, args.commit = freeze(args.plugin, Path(args.out).resolve())
+    if args.regrade:
+        args.commit = None
+    else:
+        args.plugin, args.commit = freeze(args.plugin, Path(args.out).resolve())
     args.bin = Path(args.bin).resolve()
     args.dosi = (args.bin.parent / "dosi-commit").read_text().strip()
     names = args.scenarios or sorted(p.stem for p in (HERE / "scenarios").glob("*.yaml"))
@@ -224,7 +251,7 @@ def main():
     try:
         with ThreadPoolExecutor(args.jobs) as pool:
             chains = [Chain(args, name, number) for number in range(1, args.repeat + 1) for name in names]
-            results = list(pool.map(lambda c: c.go(), chains))
+            results = list(pool.map(Chain.again if args.regrade else Chain.go, chains))
     finally:
         if kept is not None:
             pointer.write_text(kept)

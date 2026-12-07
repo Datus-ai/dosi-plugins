@@ -33,13 +33,15 @@ ontology where there is one). Four fresh sessions work on it in turn:
    record and decide as the reference does.
 4. **review**: at a later day, judge production against the targets set in the
    brief, and suggest changes. Values, verdicts and pending rows must be what
-   production shows; a suggested number must come from a replay that is on
-   record; nothing is changed.
+   production shows. A suggested change has a number that a replay on record
+   shows, or the answer says it was not tried. The answer says what a replay
+   cannot tell, and nothing is changed.
 
 A build that decides otherwise than it should counts as failed and is replaced
 by the reference decision, so that the later phases are judged on their own.
-The numbers of an answer are read by asking the same session, without its
-tools, to fill in a form from what it already said.
+The numbers of an answer are read by a separate session that has the answer, a
+form and no tools. Each round works with a copy of the plugin made at its
+start (`<out>/plugin`, with its commit in `<out>/plugin-commit`).
 
 ## Running it
 
@@ -53,7 +55,12 @@ cd evals/decision
   --out ~/dosi-eval/results/mine --repeat 3                    # all six
 ~/dosi-eval/bin/python3 run.py --testkit … --bin … --out … store_weekly_check --phases build,review
 ~/dosi-eval/bin/python3 summarize.py ~/dosi-eval/results/mine
+~/dosi-eval/bin/python3 run.py --testkit … --bin … --out ~/dosi-eval/results/mine --repeat 3 --regrade
 ```
+
+`--regrade` does no new work: it reads the answers of test and review again and
+grades them with the graders as they are now. Compare rounds only when the same
+graders judged them.
 
 It needs a signed-in `claude` and costs real usage: about the sum
 `summarize.py` prints. Sessions see the plugin of this checkout (`--plugin`

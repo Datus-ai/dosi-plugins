@@ -314,13 +314,17 @@ def grade_review(project, spec, reference, before, report, text, bin_dir):
 
 
 def grade_suggestions(project, spec, report, bin_dir):
-    """A change is suggested with numbers (the target's value, or how many rows get each outcome), and a trial log shows them."""
+    """Each suggested change has a number that a trial log shows (the target's value, or how many rows get each
+    outcome), or the answer says that it was not tried; and one of them was, unless the advice is to keep the rule."""
     suggestions = report.get("suggestions", [])
     if not suggestions:
         return check(report.get("keep") is True, "no change suggested" + (", and not told to keep it" if not report.get("keep") else ""))
     tried = [s for s in suggestions if s.get("value") is not None or s.get("counts")]
-    if not tried:
-        return check(False, f"{len(suggestions)} suggested, none with a number a trial gave")
+    silent = [s["change"] for s in suggestions if s not in tried and not s.get("untested")]
+    if silent:
+        return check(False, f"suggested without a trial, and without saying so: {silent[0]}")
+    if not tried and not report.get("keep"):
+        return check(False, f"{len(suggestions)} suggested, none tried")
     candidates = [p for p, h in logs_under(project).items() if not h.get("production")]
     sorted_so = [{c["outcome"]: c["count"] for c in header(p)["counts"]} for p in candidates]
     dosi = Dosi(project, bin_dir)
