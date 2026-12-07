@@ -98,6 +98,8 @@ Four jobs. Do the one that was asked; say which step comes next, and stop there.
      why).
    - Missing data gets its own branch, unless the user said what it means.
    - Turn each stated limit on a run ("at most 15% critical") into `expect`.
+     A limit over a stretch of days that a run of one day cannot judge is a
+     line of `<name>.check`.
    - What only later data can tell ("did they come back within 30 days") is
      not in the decision. Write it into `<name>.check`. A target over `all`
      rows is the same whatever the rule says: write it, and tell the user it

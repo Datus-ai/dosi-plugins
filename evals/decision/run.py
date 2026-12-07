@@ -202,8 +202,8 @@ class Chain:
             grades = {k: session.pop(k) for k in ("grades", "passed")}["grades"]
             if phase == "build":
                 if not session.get("replaced"):
-                    grades["targets written down"] = grade.grade_targets(
-                        self.project, grade.Dosi(self.project, self.args.bin), self.spec, self.reference)
+                    grades.pop("limits as expect", None)        # its name in earlier rounds
+                    grades |= grade.grade_judged(self.project, grade.Dosi(self.project, self.args.bin), self.spec, self.reference)
             elif phase == "test":
                 session["report"] = self.structured("test", session, versions(self.outcomes()), ASK_VERSIONS)
                 grades["numbers reported"] = grade.grade_versions({"base": self.reference.base(), **self.reference.candidates()},

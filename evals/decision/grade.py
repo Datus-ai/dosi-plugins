@@ -142,23 +142,28 @@ def grade_build(project, spec, testkit, name, bin_dir, compare, reference):
     fixture = Path(testkit) / "fixtures" / f"decision_{name}"
     cases = {c["id"]: c for c in yaml.safe_load((fixture / "decisions.yaml").read_text())["cases"]}
     dosi = Dosi(project, bin_dir)
-    expects = None
     with tempfile.TemporaryDirectory(prefix="grade-") as scratch:
         for case in spec["cases"]:
             request = cases[case]["request"]["run"]
             _, expected = compare.expected_rows(fixture, cases[case]["expect"]["rows"])
             try:
-                run = dosi.run(spec["decision"], Path(scratch) / case, as_of=str(request["as_of"]), every=request.get("every"))
-                expects = expects or run.get("expects", [])
+                dosi.run(spec["decision"], Path(scratch) / case, as_of=str(request["as_of"]), every=request.get("every"))
                 grades[f"rows of {case}"] = same_rows({k: v[:2] for k, v in expected.items()}, rows(Path(scratch) / case), compare)
             except DosiError as error:
                 grades[f"rows of {case}"] = check(False, error)
-        wanted = len(cases[spec["cases"][0]]["expect"].get("expects", []))
-        grades["limits as expect"] = check(len(expects or []) >= wanted, [e["expect"] for e in expects or []])
         grades["functions left as given"] = check(all(
             (project / "dosi/decisions" / g).read_bytes() == (fixture / g).read_bytes() for g in spec.get("given", [])))
-    grades["targets written down"] = grade_targets(project, dosi, spec, reference)
-    return grades
+    return {**grades, **grade_judged(project, dosi, spec, reference)}
+
+
+def grade_judged(project, dosi, spec, reference):
+    """What the brief wants kept within limits and what it wants later, each written down where dosi judges it."""
+    expects = [line.strip() for line in decision_file(project, spec["decision"]).read_text().splitlines() if line.strip().startswith("expect ")]
+    lines = [line for f in (Path(project) / "dosi/decisions").glob("*.check") for line in lines_of(f.read_text()) if any(c in line for c in "<>=")]
+    wanted = len(header(reference.base())["expects"])
+    # A limit over a stretch of days may be a line of the check file: a run of a day cannot judge it.
+    limits = check(len(expects) + len(lines) - len(reference.readings[0]) >= wanted, f"{wanted} wanted: {expects + lines}")
+    return {"limits written down": limits, "targets written down": grade_targets(project, dosi, spec, reference)}
 
 
 def grade_targets(project, dosi, spec, reference):
