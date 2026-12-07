@@ -6,6 +6,7 @@ allowed-tools:
   - Bash(dosi decision list *)
   - Bash(dosi decision show *)
   - Bash(dosi decision runs *)
+  - Bash(dosi decision rows *)
   - Bash(dosi decision diff *)
   - Bash(dosi decision check *)
   - mcp__plugin_dosi_dosi__list_metrics
@@ -19,6 +20,7 @@ allowed-tools:
   - mcp__plugin_dosi_dosi__list_decisions
   - mcp__plugin_dosi_dosi__describe_decision
   - mcp__plugin_dosi_dosi__list_decision_runs
+  - mcp__plugin_dosi_dosi__list_decision_rows
   - mcp__plugin_dosi_dosi__diff_decision_runs
   - mcp__plugin_dosi_dosi__check_decision_runs
 ---
@@ -55,11 +57,18 @@ model has a metric for.
 | decide | `dosi decision run <name> --connection <c> --as-of <day>` | `run_decision` |
 | decide again from a log, without the warehouse | `… run <name> --replay <log> --param floor=0.8` | `run_decision` with `replay` |
 | every version and its runs | `dosi decision runs <name>` | `list_decision_runs` |
+| the rows of a run, with the values behind an outcome | `dosi decision rows <log> --outcome <NAME> --show <let or read>` | `list_decision_rows` |
 | what moved between runs, and what changed in the rule | `dosi decision diff <log> <log>` | `diff_decision_runs` |
 | how the decided rows turned out | `dosi decision check <log> … --expect-file <name>.check --connection <c>` | `check_decision_runs` |
 
 The default connection's name is in `dosi connection list` or
 `list_connections`; without `--connection` the CLI `run` only prints SQL.
+
+Work in single commands: one `dosi …` per call, literal values, no shell
+variables, loops or `$(…)`, or the user is asked about each. Give a run a
+`--name`, so that its log is at a path you know
+(`.dosi/run/<decision>/<name>`). Never write a script to read a log: `rows`,
+`diff` and `check` show what it holds.
 
 Four jobs. Do the one that was asked; say which step comes next, and stop there.
 
@@ -70,8 +79,8 @@ Four jobs. Do the one that was asked; say which step comes next, and stop there.
    agrees.
 2. Look before writing: the metrics (`describe_metric`), the subject's
    properties (`describe_dataset`; with an ontology, `describe`), and the
-   values a condition compares with (`select` a few rows, `run_query` a
-   distribution). With an ontology, write the decision over its concepts, and
+   values a condition compares with (`select` a few rows, fields written
+   `dataset.field`; `run_query` a distribution). With an ontology, write the decision over its concepts, and
    use its derived subtypes instead of repeating their rule.
 3. Read [references/decision-language.md](references/decision-language.md)
    once, then write the file. Translate the rule as it was given:
@@ -162,16 +171,19 @@ only.
    `pending` (too early to tell), `no value` (due, but nothing to measure).
    Say when few rows carry a verdict. Due goes by the calendar, not by the
    data: when the warehouse ends before `--today`, pass the day it reaches.
-4. Find where a miss comes from: the same line for each outcome, the moved
-   rows, the values the failing rows hold (`--key`, `subjects.jsonl` of the
-   log has every value).
+4. Find where a miss comes from: the same line for each outcome, then the
+   rows behind it, `rows .dosi/production/<name> --outcome <NAME> --show
+   <let> --show "<what the line reads, next N days included>" --connection
+   <c>`.
 5. Try each change before you suggest it: `run <name> --replay
    .dosi/production/<name> --param …` (or an edited copy with `--decisions`),
    then `check` production and the candidates together on the same lines, and
    `diff` them.
 6. Report: the verdict per line (value, target, rows behind it); why; then
-   the suggested changes, each with the numbers its replay gave, what it costs
-   and how sure you are. "Keep it" is a fine answer.
+   the suggested changes, each with the numbers its replay gave (the target's
+   value, or how many rows get each outcome where a replay cannot tell the
+   value), what it costs and how sure you are. "Keep it" is a fine answer; a
+   change you did not replay is an idea, not a suggestion: say so.
 
 A replay shows how rows would have been sorted, not what acting otherwise
 would have done: a loan that was refused has no repayment record, a customer

@@ -7,7 +7,7 @@ from pathlib import Path
 
 # What a user of the plugin would say yes to in these tasks. `DOSI_ALLOW_PROGRAM` is their yes to the decisions' functions.
 TOOLS = "Bash,Read,Write,Edit,Skill,Task,ToolSearch"        # of the built-in ones; nothing that reaches past the project
-ALLOWED = ["Read", "Write", "Edit", "Skill", "Task", "ToolSearch", "mcp__plugin_dosi_dosi", "Bash(dosi:*)", "Bash(python3:*)", "Bash(python:*)",
+ALLOWED = ["Read", "Write", "Edit", "Skill", "Task", "ToolSearch", "mcp__plugin_dosi_dosi", "Bash(dosi:*)", "Bash(dosi-check-mcp:*)", "Bash(python3:*)", "Bash(python:*)",
            "Bash(ls:*)", "Bash(cat:*)", "Bash(head:*)", "Bash(tail:*)", "Bash(grep:*)", "Bash(find:*)", "Bash(mkdir:*)",
            "Bash(echo:*)", "Bash(wc:*)", "Bash(jq:*)", "Bash(cp:*)", "Bash(sed:*)", "Bash(diff:*)", "Bash(git:*)", "Bash(which:*)", "Bash(cd:*)"]
 

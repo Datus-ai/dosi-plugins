@@ -174,6 +174,7 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
 | `hooks/` | 安装最新版 dosi、校验每次模型修改、阻止读取连接配置，并决定下一步建议哪个功能。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
+| `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，列出它提供的决策和连接 |
 | `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
 | `.codex-plugin/`、`dsh/` | 让 Codex 和 DeepSeek Harness 使用同样的 skill 和钩子 |
 

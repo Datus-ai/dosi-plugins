@@ -74,6 +74,7 @@ check allow 'dosi decision run store_check --connection warehouse --as-of 2026-1
 check allow 'dosi decision run store_check --replay .dosi/production/store_check --param floor=0.8'
 check allow 'dosi decision check .dosi/production/store_check --connection warehouse --expect "WARNING.avg(net_sales(time_range: next 7 days) / sales) >= 1"'
 check allow 'dosi decision check .dosi/production/store_check --expect-file dosi/decisions/store_check.check --connection warehouse'
+check allow 'dosi decision rows .dosi/production/store_check --outcome WARNING --show "net_sales(time_range: next 7 days) / sales" --connection warehouse'
 check ask 'dosi decision run store_check --log /tmp/x --connection warehouse'
 # Their Python runs only with the user's yes: asked for, not left to other rules.
 decide() {

@@ -104,6 +104,10 @@ In Claude Code with this plugin, `run_decision` is there as soon as
 - The server runs in the project directory, so that `dosi-connections.yaml`
   is found and logs go to its `.dosi`.
 
+Check the file before you hand it over, from the project directory:
+`dosi-check-mcp .mcp.json` starts the server it names, as the agent would, and
+prints the decisions and connections it offers. It decides nothing.
+
 A production run is then `run_decision` with `{"name": "store_check", "as_of":
 "2026-11-30", "production": true, "label": "v1"}`. Its answer has the counts,
 the first rows and `log`. Say in the agent's instructions which decision to

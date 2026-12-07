@@ -1,0 +1,77 @@
+#!/usr/bin/env python3
+"""Does an MCP configuration serve this project's decisions?
+
+    dosi-check-mcp deploy/mcp.json
+
+Starts each dosi-server the file names, from the current directory, as an
+agent with the file would, and asks what it offers. It decides nothing and
+leaves no log. Exits non-zero when a server does not answer or has no decision.
+"""
+import json
+import os
+import subprocess
+import sys
+import threading
+
+
+def ask(server):
+    """What a client learns from the server: its tools, connections and decisions."""
+    env = {k: v for k, v in os.environ.items() if not k.startswith("DOSI_")}
+    process = subprocess.Popen([server["command"], *server.get("args", [])], env={**env, **server.get("env", {})},
+                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    timer = threading.Timer(30, process.kill)
+    timer.start()
+
+    def send(message):
+        process.stdin.write(json.dumps({"jsonrpc": "2.0", **message}) + "\n")
+        process.stdin.flush()
+
+    def call(number, method, params):
+        send({"id": number, "method": method, "params": params})
+        for line in process.stdout:
+            reply = json.loads(line)
+            if reply.get("id") == number:
+                return reply["result"]
+        raise OSError(process.stderr.read().strip() or "the server ended without an answer")
+
+    def tool(number, name):
+        result = call(number, "tools/call", {"name": name, "arguments": {}})
+        return json.loads(result["content"][0]["text"])
+
+    try:
+        call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "dosi-check-mcp", "version": "1"}})
+        send({"method": "notifications/initialized"})
+        tools = [t["name"] for t in call(2, "tools/list", {})["tools"]]
+        return tools, tool(3, "list_connections"), tool(4, "list_decisions") if "list_decisions" in tools else []
+    finally:
+        timer.cancel()
+        process.kill()
+
+
+def main():
+    if len(sys.argv) != 2:
+        sys.exit("usage: dosi-check-mcp <mcp.json>")
+    with open(sys.argv[1]) as file:
+        servers = json.load(file)["mcpServers"]
+    failed = False
+    for name, server in servers.items():
+        if os.path.basename(server.get("command", "")) != "dosi-server":
+            print(f"{name}: not a dosi-server, not started")
+            continue
+        try:
+            tools, connections, decisions = ask(server)
+        except (OSError, KeyError, ValueError) as error:
+            print(f"{name}: does not start: {error}")
+            failed = True
+            continue
+        ready = "run_decision" in tools and bool(decisions)
+        failed |= not ready
+        print(f"{name}: {'ready' if ready else 'starts, but offers no decision to run (--decisions?)'}")
+        print(f"  decisions: {', '.join(d['name'] for d in decisions) or 'none'}")
+        print(f"  Python functions: {'run' if '--allow-program' in server.get('args', []) else 'refused (no --allow-program)'}")
+        print(f"  connections: {json.dumps(connections, ensure_ascii=False)[:400]}")
+    sys.exit(failed)
+
+
+if __name__ == "__main__":
+    main()

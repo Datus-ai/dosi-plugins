@@ -120,7 +120,7 @@ Rows that tie in the order count together, as in SQL.
 
 ## Statistics: `expect` and `.check`
 
-`OUTCOME.count`, `.share`, `.rate(cond)`, `.avg(x)`, `.sum(x)`, `.min(x)`,
+`OUTCOME.count` and `.share` (no parentheses), `.rate(cond)`, `.avg(x)`, `.sum(x)`, `.min(x)`,
 `.max(x)`, and `all.…` over every row, in arithmetic and comparisons. `x` is
 any expression over lets, params and properties; `outcome` is the row's
 outcome: `all.rate(outcome in ('A', 'B')) <= 0.5`.

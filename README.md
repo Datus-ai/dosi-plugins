@@ -203,6 +203,7 @@ supported yet; use key-pair auth or a password instead.
 | `agents/dosi-modeler`, `agents/dosi-ontologist` | Run modeling or ontology building in the background, when you ask for that |
 | `hooks/` | Installs the newest dosi release, validates every model edit, blocks reads of connection configs, and decides which feature to suggest next. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
+| `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and prints the decisions and connections it offers |
 | `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
 | `.codex-plugin/`, `dsh/` | The same skills and hooks for Codex and DeepSeek Harness |
 
