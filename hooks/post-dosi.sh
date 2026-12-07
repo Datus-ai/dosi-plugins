@@ -1,5 +1,5 @@
 #!/bin/sh
-# PostToolUse (Bash | dosi MCP tools): feed the progress engine from the dosi
+# PostToolUse (Bash | Skill | dosi MCP tools): feed the progress engine from the dosi
 # calls that ran, whichever channel ran them. On the first query of a turn
 # that has a one-time hint or question due, hand it to the assistant now, so
 # it ends this answer with it (instead of a Stop hook forcing an extra
@@ -44,9 +44,11 @@ case "$tool" in
       run_query) [ $in_subagent -eq 0 ] && "$p" record queried && offer ;;
       select) [ $in_subagent -eq 0 ] && { "$p" record select; "$p" record queried; offer; } ;;
       attribute_metrics|attribute_dimensions) [ $in_subagent -eq 0 ] && "$p" record queried && offer ;;
+      *decision*) "$p" record decision ;;
     esac
     has 'ambiguous_join_path' && "$p" record ambiguous
     exit 0 ;;
+  Skill) has 'dosi-decision' && "$p" record decision; exit 0 ;;
   Bash) ;;
   *) exit 0 ;;
 esac
@@ -61,6 +63,7 @@ case "$cmd" in
   *"migrate conf"*) has 'status\\*"*:\\*"ok' && ! printf '%s' "$cmd" | grep -q -- '--detect' && "$p" record connected ;;
 esac
 [ $in_subagent -eq 1 ] && exit 0
+case "$cmd" in *"dosi decision "*) "$p" record decision; exit 0 ;; esac
 case "$cmd" in
   *" select "*"--execute"*|*" select "*"--execute") "$p" record select; "$p" record queried; offer ;;
   *" query "*"--execute"*|*" query "*"--execute") has 'rows' && "$p" record queried && offer ;;

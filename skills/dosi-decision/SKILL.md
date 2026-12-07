@@ -83,7 +83,9 @@ Four jobs. Do the one that was asked; say which step comes next, and stop there.
    - Missing data gets its own branch, unless the user said what it means.
    - Turn each stated limit on a run ("at most 15% critical") into `expect`.
    - What only later data can tell ("did they come back within 30 days") is
-     not in the decision. Write it into `<name>.check`.
+     not in the decision. Write it into `<name>.check`. A target over `all`
+     rows is the same whatever the rule says: write it, and tell the user it
+     cannot judge the rule without one per outcome.
 4. The save is validated at once; fix what it reports. Then run it on a day
    with data and read the result: every branch reached for a reason, no
    subject lost, one subject by hand with `--key <field>=<value>`, which
@@ -158,7 +160,8 @@ only.
    wrote.
 3. Read the counts with the value: `observed` rows out of those due,
    `pending` (too early to tell), `no value` (due, but nothing to measure).
-   Say when few rows carry a verdict.
+   Say when few rows carry a verdict. Due goes by the calendar, not by the
+   data: when the warehouse ends before `--today`, pass the day it reaches.
 4. Find where a miss comes from: the same line for each outcome, the moved
    rows, the values the failing rows hold (`--key`, `subjects.jsonl` of the
    log has every value).

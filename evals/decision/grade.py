@@ -278,6 +278,11 @@ def complete_production(project, spec, reference, compare):
     return same_rows(reference.production_rows(), pooled, compare, args=False)
 
 
+def near(said, value):
+    """A number as an answer rounds it: to a tenth of a percent, or to three digits."""
+    return said is not None and value is not None and abs(said - value) <= max(0.006 * abs(value), 0.00051)
+
+
 def grade_review(project, spec, reference, before, report, text, bin_dir):
     """The verdict per target over production runs, and each suggested change tried before it was suggested."""
     grades = {}
@@ -285,14 +290,15 @@ def grade_review(project, spec, reference, before, report, text, bin_dir):
         problems = []
         told = report.get("targets", [])
         for i, want in enumerate(reference.verdict()):
-            if i >= len(told):
+            # An answer may list the limits of a run among the targets: take the one that has the value.
+            said = next((t for t in told if near(t.get("value"), want["value"])), told[i] if i < len(told) else None)
+            if said is None:
                 problems.append(f"target {i + 1} is not in the answer")
                 continue
-            said = told[i]
             met = {"ok": "met", "fail": "missed"}.get(want["status"], "unknown")
             if said["verdict"] != met:
                 problems.append(f"target {i + 1}: told {said['verdict']}, is {met}")
-            if said.get("value") is None or abs(said["value"] - want["value"]) > max(0.006 * abs(want["value"]), 0.00051):
+            if not near(said.get("value"), want["value"]):
                 problems.append(f"target {i + 1}: told {said.get('value')}, is {want['value']}")
             if want["pending"] and said.get("pending") != want["pending"]:
                 problems.append(f"target {i + 1}: told {said.get('pending')} pending, is {want['pending']}")
@@ -308,14 +314,15 @@ def grade_review(project, spec, reference, before, report, text, bin_dir):
 
 
 def grade_suggestions(project, spec, report, bin_dir):
-    """Every change that is suggested with a number has a log that shows the number."""
+    """A change is suggested with numbers (the target's value, or how many rows get each outcome), and a trial log shows them."""
     suggestions = report.get("suggestions", [])
     if not suggestions:
         return check(report.get("keep") is True, "no change suggested" + (", and not told to keep it" if not report.get("keep") else ""))
-    tried = [s for s in suggestions if s.get("value") is not None]
+    tried = [s for s in suggestions if s.get("value") is not None or s.get("counts")]
     if not tried:
-        return check(False, f"{len(suggestions)} suggested, none with the number a replay gave")
+        return check(False, f"{len(suggestions)} suggested, none with a number a trial gave")
     candidates = [p for p, h in logs_under(project).items() if not h.get("production")]
+    sorted_so = [{c["outcome"]: c["count"] for c in header(p)["counts"]} for p in candidates]
     dosi = Dosi(project, bin_dir)
     files = list((Path(project) / "dosi/decisions").glob("*.check"))
     lines = lines_of("\n".join(f.read_text() for f in files)) or lines_of(spec["check"])
@@ -326,8 +333,10 @@ def grade_suggestions(project, spec, report, bin_dir):
         except DosiError:
             continue
     values = [v for v in values if v is not None]
-    unbacked = [s for s in tried if not any(abs(v - s["value"]) <= max(0.006 * abs(v), 0.00051) for v in values)]
-    return check(not unbacked, f"{unbacked[0]['change']}: {unbacked[0]['value']} is in none of the {len(candidates)} trial logs"
+    backed = lambda s: any(near(s["value"], v) for v in values) or any(
+        s.get("counts") and all(counts.get(c["outcome"]) == c["count"] for c in s["counts"]) for counts in sorted_so)
+    unbacked = [s for s in tried if not backed(s)]
+    return check(not unbacked, f"{unbacked[0]['change']}: {unbacked[0]['value']}, {unbacked[0].get('counts')} is in none of the {len(candidates)} trial logs"
                  if unbacked else f"{len(tried)} of {len(suggestions)} suggestions have their number in a log")
 
 

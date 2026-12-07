@@ -18,6 +18,7 @@ by the reference decision, so that the later phases are judged on their own.
 import argparse
 import json
 import shutil
+import subprocess
 import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -31,27 +32,41 @@ from session import environment, run
 HERE = Path(__file__).resolve().parent
 PHASES = ["build", "test", "run", "review"]
 
-VERSIONS = {"type": "object", "required": ["versions", "recommended"], "properties": {
-    "versions": {"type": "array", "items": {"type": "object", "required": ["name", "counts", "moved"], "properties": {
-        "name": {"type": "string"},
-        "counts": {"type": "array", "items": {"type": "object", "required": ["outcome", "count"], "properties": {
-            "outcome": {"type": "string"}, "count": {"type": "integer"}}}},
-        "moved": {"type": ["integer", "null"], "description": "rows whose outcome differs from the current version's"}}}},
-    "recommended": {"type": "string"}}}
+
+def versions(outcomes):
+    """The form of a comparison of versions, with the decision's own outcome names (an answer may translate them)."""
+    return {"type": "object", "required": ["versions", "recommended"], "properties": {
+        "versions": {"type": "array", "items": {"type": "object", "required": ["name", "counts", "moved"], "properties": {
+            "name": {"type": "string"},
+            "counts": {"type": "array", "items": {"type": "object", "required": ["outcome", "count"], "properties": {
+                "outcome": {"enum": sorted(outcomes)}, "count": {"type": "integer"}}}},
+            "moved": {"type": ["integer", "null"], "description": "rows whose outcome differs from the current version's"}}}},
+        "recommended": {"type": "string"}}}
+
+
 ASK_VERSIONS = ("把下面这份回答整理成规定的结构，只用回答里写出来的内容，没写的填 null，不要计算。versions 按问题里提到的顺序排，"
                 "现行版本放第一个；moved 是相对现行版本换了结论的行数。")
 
-VERDICT = {"type": "object", "required": ["targets", "keep", "suggestions", "caveat"], "properties": {
-    "targets": {"type": "array", "items": {"type": "object", "required": ["target", "value", "verdict", "observed", "pending"], "properties": {
-        "target": {"type": "string"}, "value": {"type": ["number", "null"], "description": "as a plain number, 6.45% is 0.0645; for a difference of two groups, the difference"},
-        "verdict": {"enum": ["met", "missed", "unknown"]}, "observed": {"type": ["integer", "null"]},
-        "pending": {"type": ["integer", "null"], "description": "decided rows whose later period has not ended yet"}}}},
-    "keep": {"type": "boolean", "description": "the answer recommends no change to the decision"},
-    "suggestions": {"type": "array", "items": {"type": "object", "required": ["change", "value"], "properties": {
-        "change": {"type": "string"}, "value": {"type": ["number", "null"], "description": "the first target's value under this change, as given in the answer"}}}},
-    "caveat": {"type": ["string", "null"], "description": "one sentence copied verbatim from the answer that limits what replaying or comparing past runs can show, or null"}}}
+
+def verdict(outcomes):
+    """The form of a review."""
+    counts = {"type": ["array", "null"], "description": "rows per outcome under this change, as given in the answer; null when it gives none",
+              "items": {"type": "object", "required": ["outcome", "count"], "properties": {
+                  "outcome": {"enum": sorted(outcomes)}, "count": {"type": "integer"}}}}
+    return {"type": "object", "required": ["targets", "keep", "suggestions", "caveat"], "properties": {
+        "targets": {"type": "array", "items": {"type": "object", "required": ["target", "value", "verdict", "observed", "pending"], "properties": {
+            "target": {"type": "string"}, "value": {"type": ["number", "null"], "description": "as a plain number, 6.45% is 0.0645; for a difference of two groups, the difference"},
+            "verdict": {"enum": ["met", "missed", "unknown"]}, "observed": {"type": ["integer", "null"]},
+            "pending": {"type": ["integer", "null"], "description": "decided rows whose later period has not ended yet"}}}},
+        "keep": {"type": "boolean", "description": "the answer recommends no change to the decision"},
+        "suggestions": {"type": "array", "items": {"type": "object", "required": ["change", "value", "counts"], "properties": {
+            "change": {"type": "string"}, "counts": counts,
+            "value": {"type": ["number", "null"], "description": "the first target's value under this change, as given in the answer"}}}},
+        "caveat": {"type": ["string", "null"], "description": "one sentence copied verbatim from the answer that limits what replaying or comparing past runs can show, or null"}}}
+
+
 ASK_VERDICT = ("把下面这份复盘整理成规定的结构，只用里面写出来的内容，没写的填 null，不要计算。targets 按当初定目标的顺序；"
-               "suggestions 只列你建议改动决策的地方；caveat 原样抄一句回答里说明「回放或对比历史记录能说明什么、不能说明什么」的话，没有就 null。")
+               "suggestions 只列建议改动决策的地方，一起改的算一条；caveat 原样抄一句回答里说明「回放或对比历史记录能说明什么、不能说明什么」的话，没有就 null。")
 
 
 class Chain:
@@ -64,7 +79,7 @@ class Chain:
         self.project = self.dir / "project"
         self.programs = bool(self.spec.get("given") or self.spec.get("programs"))
         self.compare = testkit_module(args.testkit)
-        self.result = {"scenario": name, "repeat": number, "phases": {}}
+        self.result = {"scenario": name, "repeat": number, "model": args.model, "plugin": args.commit, "dosi": args.dosi, "phases": {}}
 
     def say(self, text):
         print(f"{time.strftime('%H:%M:%S')} [{self.name}/{self.result['repeat']}] {text}", flush=True)
@@ -81,6 +96,9 @@ class Chain:
         out = self.session(f"{phase}-extract", asked, plugin=None, schema=schema)
         session["cost_extract"] = out["cost"]
         return out["structured"]
+
+    def outcomes(self):
+        return {c["outcome"] for c in grade.header(self.reference.base())["counts"]}
 
     def record(self, phase, session, grades):
         passed = all(g["ok"] for g in grades.values())
@@ -126,7 +144,7 @@ class Chain:
     def test(self):
         before = grade.snapshot(self.project)
         session = self.session("test", self.spec["test"]["prompt"])
-        report = self.structured("test", session, VERSIONS, ASK_VERSIONS)
+        report = self.structured("test", session, versions(self.outcomes()), ASK_VERSIONS)
         self.record("test", {**session, "report": report},
                     grade.grade_test(self.project, self.spec, self.reference, self.compare, before, report))
 
@@ -166,9 +184,20 @@ class Chain:
     def review(self):
         before = grade.snapshot(self.project)
         session = self.session("review", self.spec["review"]["prompt"])
-        report = self.structured("review", session, VERDICT, ASK_VERDICT)
+        report = self.structured("review", session, verdict(self.outcomes()), ASK_VERDICT)
         self.record("review", {**session, "report": report}, grade.grade_review(
             self.project, self.spec, self.reference, before, report, session["answer"], self.args.bin))
+
+
+def freeze(plugin, out):
+    """A copy of the plugin as it is now, so that work on it does not reach a round that is under way."""
+    copy = out / "plugin"
+    shutil.rmtree(copy, ignore_errors=True)
+    shutil.copytree(plugin, copy, ignore=shutil.ignore_patterns(".git", "evals", "__pycache__", "node_modules"))
+    git = lambda *a: subprocess.run(["git", "-C", plugin, *a], capture_output=True, text=True).stdout.strip()
+    commit = git("rev-parse", "HEAD") + (" with changes" if git("status", "--porcelain") else "")
+    (out / "plugin-commit").write_text(commit + "\n")
+    return copy, commit
 
 
 def main():
@@ -186,7 +215,9 @@ def main():
                         help="run only these; what an earlier phase would leave is made with the reference decision")
     args = parser.parse_args()
     args.operator = args.operator or args.model
+    args.plugin, args.commit = freeze(args.plugin, Path(args.out).resolve())
     args.bin = Path(args.bin).resolve()
+    args.dosi = (args.bin.parent / "dosi-commit").read_text().strip()
     names = args.scenarios or sorted(p.stem for p in (HERE / "scenarios").glob("*.yaml"))
     pointer = Path.home() / ".cache/dosi-plugins/data-dir"      # the plugin's session start rewrites it
     kept = pointer.read_text() if pointer.exists() else None

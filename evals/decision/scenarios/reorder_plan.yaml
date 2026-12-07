@@ -24,7 +24,7 @@ build: |
 
   服务水平、补货周期、审批金额以后都要能调。
   一次计划里，EXPEDITE 不该超过 25%，要下单的（EXPEDITE 加 CREATE_PO）不该超过一半。
-  以后这么评判：判断之后 28 天的需求超过当时库存水位的，占全部的比例不超过 40%。
+  以后这么评判：判断之后 28 天的需求（没有出库算 0）超过当时库存水位的，占全部的比例不超过 40%。
 
   做好以后用 2026-11-29 跑一次给我看。
 test:
@@ -49,4 +49,4 @@ review:
     今天是 2026-12-06。reorder_plan 从 10 月 11 日上线后每周正式执行一次，帮我复盘一下：效果达到当初定的目标了吗？需要改决策吗，怎么改？
 check: |
   # 之后 28 天的需求超过当时库存水位的，不超过 40%
-  all.rate(demand_qty(time_range: next 28 days) > position) <= 0.4
+  all.rate(coalesce(demand_qty(time_range: next 28 days), 0) > position) <= 0.4

@@ -27,6 +27,6 @@ for name in python3 python; do
   printf '#!/bin/sh\nexec "%s/venv/bin/python" "$@"\n' "$here" > "$here/bin/$name"
   chmod +x "$here/bin/$name"
 done
-git -C "$dosi" rev-parse HEAD > "$here/dosi-commit"
+echo "$(git -C "$dosi" rev-parse HEAD)$([ -z "$(git -C "$dosi" status --porcelain -- crates)" ] || echo ' with changes')" > "$here/dosi-commit"
 "$here/bin/dosi" --version
 "$here/bin/python3" -c 'import dosi_engine; print("dosi_engine", dosi_engine.__version__)'
