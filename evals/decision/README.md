@@ -59,7 +59,7 @@ cd evals/decision
 ```
 
 `--regrade` does no new work: it reads the answers of test and review again and
-grades them with the graders as they are now. Compare rounds only when the same
+grades them and the targets written down with the graders as they are now. Compare rounds only when the same
 graders judged them.
 
 It needs a signed-in `claude` and costs real usage: about the sum

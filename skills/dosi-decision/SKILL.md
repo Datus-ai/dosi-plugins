@@ -64,8 +64,14 @@ model has a metric for.
 The default connection's name is in `dosi connection list` or
 `list_connections`; without `--connection` the CLI `run` only prints SQL.
 
-Work in single commands: one `dosi …` per call, literal values, no shell
-variables, loops or `$(…)`, or the user is asked about each. Give a run a
+A line of statistics (`expect`, `--expect`, a `.check` file) reads
+`OUTCOME.count` and `OUTCOME.share`, without parentheses, or
+`OUTCOME.rate(<condition>)`, `.avg(<value>)`, `.sum`, `.min`, `.max`; `all.…`
+is every row. `--expect` may be repeated.
+
+Work in single commands, or the user is asked about each: one `dosi …` per
+call, literal values, no shell variables, loops or `$(…)`. Write files with
+Write, not `cat >`, and open the references below with Read. Give a run a
 `--name`, so that its log is at a path you know
 (`.dosi/run/<decision>/<name>`). Never write a script to read a log: `rows`,
 `diff` and `check` show what it holds.
@@ -79,9 +85,10 @@ Four jobs. Do the one that was asked; say which step comes next, and stop there.
    agrees.
 2. Look before writing: the metrics (`describe_metric`), the subject's
    properties (`describe_dataset`; with an ontology, `describe`), and the
-   values a condition compares with (`select` a few rows, fields written
-   `dataset.field`; `run_query` a distribution). With an ontology, write the decision over its concepts, and
-   use its derived subtypes instead of repeating their rule.
+   values a condition compares with (`select` a few rows: fields as
+   `dataset.field`, ordered by the bare column; `run_query` a distribution).
+   With an ontology, write the decision over its concepts, and use its derived
+   subtypes instead of repeating their rule.
 3. Read [references/decision-language.md](references/decision-language.md)
    once, then write the file. Translate the rule as it was given:
    - Keep the order of the conditions: the first that holds wins.
@@ -118,8 +125,9 @@ There is no separate backtest: run over past days, then compare.
    1w --name <short-name> --label <version>`. The range is as-of days; what a
    run reads before the first day must exist.
 2. Try a candidate on the same values with `--replay <log>` and either
-   `--param` or the edited file, under its own `--name` and `--label`. A
-   candidate that reads something new has to run on the warehouse instead.
+   `--param` or the edited file, under its own `--name` and `--label` (and
+   `--allow-program` when it calls Python functions). A candidate that reads
+   something new has to run on the warehouse instead.
 3. `diff` the logs: which subjects moved, from what to what, at which branch.
    `show <name> --tree --log <log>` shows the counts on the tree and marks
    leaves nothing reached.

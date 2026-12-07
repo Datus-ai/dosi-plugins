@@ -42,3 +42,6 @@ review:
 check: |
   # 被判 WARNING 的门店，之后 7 天的销售额不低于触发预警那周
   WARNING.avg(net_sales(time_range: next 7 days) / sales) >= 1
+# The check runs on Monday morning: the seven days after may start that day or the next.
+check_or: |
+  WARNING.avg(net_sales(time_range: next 7 days, offset: 1 day) / sales) >= 1

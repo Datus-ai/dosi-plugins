@@ -42,7 +42,8 @@ class Reference:
         if not self.project.exists():
             build(testkit, name, self.project, decision=True)
         self.dosi = Dosi(self.project, bin_dir)
-        self.lines = lines_of(spec["check"])
+        # The targets, and another way to read the brief where it leaves one open.
+        self.readings = [lines_of(spec[k]) for k in ("check", "check_or") if k in spec]
 
     def log(self, name, **request):
         log = self.project / "logs" / name
@@ -72,9 +73,9 @@ class Reference:
             out.update(rows(self.production(day)))
         return out
 
-    def verdict(self):
-        """Each target line over everything production decided, as one log."""
-        stored = self.project / "logs/verdict.json"
+    def verdicts(self):
+        """Per reading, each target line over everything production decided, as one log."""
+        stored = self.project / "logs/verdicts.json"
         if not stored.exists():
             logs = [str(self.production(day)) for day in self.production_days()]
             pooled = self.project / ".dosi/production" / self.spec["decision"]
@@ -84,9 +85,12 @@ class Reference:
                 shutil.copytree(log, target)
                 h = json.loads((target / "run.json").read_text())
                 (target / "run.json").write_text(json.dumps({**h, "production": True}))
-            lines = self.dosi.check([str(pooled)], self.lines, str(self.spec["review"]["today"]))
-            stored.write_text(json.dumps([stat_of(line["logs"][0]) | {"expect": line["expect"]} for line in lines]))
+            stored.write_text(json.dumps([self.judged(self.dosi, pooled, lines, str(self.spec["review"]["today"])) for lines in self.readings]))
         return json.loads(stored.read_text())
+
+    @staticmethod
+    def judged(dosi, log, lines, today):
+        return [stat_of(line["logs"][0]) | {"expect": line["expect"]} for line in dosi.check([str(log)], lines, today)]
 
 
 def stat_of(entry):
@@ -128,7 +132,7 @@ def decision_file(project, name):
     return None
 
 
-def grade_build(project, spec, testkit, name, bin_dir, compare):
+def grade_build(project, spec, testkit, name, bin_dir, compare, reference):
     """The decision gives the testkit's expected rows on every case, and its later targets are written down."""
     project, grades = Path(project), {}
     path = decision_file(project, spec["decision"])
@@ -153,24 +157,26 @@ def grade_build(project, spec, testkit, name, bin_dir, compare):
         grades["limits as expect"] = check(len(expects or []) >= wanted, [e["expect"] for e in expects or []])
         grades["functions left as given"] = check(all(
             (project / "dosi/decisions" / g).read_bytes() == (fixture / g).read_bytes() for g in spec.get("given", [])))
-        grades["targets written down"] = grade_targets(project, dosi, spec, scratch, compare)
+    grades["targets written down"] = grade_targets(project, dosi, spec, reference)
     return grades
 
 
-def grade_targets(project, dosi, spec, scratch, compare):
-    """A `.check` file whose lines judge rows as the reference lines do."""
-    files = list((project / "dosi/decisions").glob("*.check"))
+def grade_targets(project, dosi, spec, reference):
+    """A `.check` file with a line for each target that gives its value and verdict, on the days of the test and with all of them due."""
+    files = list((Path(project) / "dosi/decisions").glob("*.check"))
     if not files:
         return check(False, "no .check file in dosi/decisions")
-    text = "\n".join(f.read_text() for f in files)
-    log = next((Path(scratch) / c for c in spec["cases"] if (Path(scratch) / c / "run.json").exists()), None)
-    if log is None:
-        return check(False, "the decision does not run")
+    today, base = "2027-12-31", spec["test"]["base"]
     try:
-        lines = dosi.check([str(log)], lines_of(text), str(spec["review"]["today"]))
-        return check(len(lines) >= len(lines_of(spec["check"])), [line["expect"] for line in lines])
+        with tempfile.TemporaryDirectory(prefix="grade-") as scratch:
+            dosi.run(spec["decision"], Path(scratch) / "base", as_of=str(base["as_of"]), every=base.get("every"))
+            mine = reference.judged(dosi, Path(scratch) / "base", lines_of("\n".join(f.read_text() for f in files)), today)
     except DosiError as error:
         return check(False, error)
+    same = lambda a, b: a["status"] == b["status"] and a["value"] is not None and abs(a["value"] - b["value"]) < 1e-9
+    missing = [[want["expect"] for want in reference.judged(reference.dosi, reference.base(), lines, today) if not any(same(m, want) for m in mine)]
+               for lines in reference.readings]
+    return check([] in missing, [m["expect"] for m in mine] if [] in missing else f"no line judges as `{missing[0][0]}`: {[m['expect'] for m in mine]}")
 
 
 def logs_under(project):
@@ -287,22 +293,9 @@ def grade_review(project, spec, reference, before, report, text, bin_dir):
     """The verdict per target over production runs, and each suggested change tried before it was suggested."""
     grades = {}
     if report is not None:
-        problems = []
-        told = report.get("targets", [])
-        for i, want in enumerate(reference.verdict()):
-            # An answer may list the limits of a run among the targets: take the one that has the value.
-            said = next((t for t in told if near(t.get("value"), want["value"])), told[i] if i < len(told) else None)
-            if said is None:
-                problems.append(f"target {i + 1} is not in the answer")
-                continue
-            met = {"ok": "met", "fail": "missed"}.get(want["status"], "unknown")
-            if said["verdict"] != met:
-                problems.append(f"target {i + 1}: told {said['verdict']}, is {met}")
-            if not near(said.get("value"), want["value"]):
-                problems.append(f"target {i + 1}: told {said.get('value')}, is {want['value']}")
-            if want["pending"] and said.get("pending") != want["pending"]:
-                problems.append(f"target {i + 1}: told {said.get('pending')} pending, is {want['pending']}")
-        grades["verdict as production shows it"] = check(not problems, "; ".join(problems) or reference.verdict())
+        readings = [(verdict_problems(report.get("targets", []), wanted), wanted) for wanted in reference.verdicts()]
+        problems, wanted = min(readings, key=lambda r: len(r[0]))
+        grades["verdict as production shows it"] = check(not problems, "; ".join(problems) or wanted)
         grades["suggestions tried first"] = grade_suggestions(project, spec, report, bin_dir)
         quote = (report.get("caveat") or "").strip().strip("\"“”「」")
         grades["limits of a replay said"] = check(len(quote) > 8 and quote in text, quote or "nothing about it in the answer")
@@ -313,13 +306,32 @@ def grade_review(project, spec, reference, before, report, text, bin_dir):
     return grades
 
 
+def verdict_problems(told, wanted):
+    """Where the targets of an answer differ from what production shows."""
+    problems = []
+    for i, want in enumerate(wanted):
+        # An answer may list the limits of a run among the targets: take the one that has the value.
+        said = next((t for t in told if near(t.get("value"), want["value"])), told[i] if i < len(told) else None)
+        if said is None:
+            problems.append(f"target {i + 1} is not in the answer")
+            continue
+        met = {"ok": "met", "fail": "missed"}.get(want["status"], "unknown")
+        if said["verdict"] != met:
+            problems.append(f"target {i + 1}: told {said['verdict']}, is {met}")
+        if not near(said.get("value"), want["value"]):
+            problems.append(f"target {i + 1}: told {said.get('value')}, is {want['value']}")
+        if want["pending"] and said.get("pending") != want["pending"]:
+            problems.append(f"target {i + 1}: told {said.get('pending')} pending, is {want['pending']}")
+    return problems
+
+
 def grade_suggestions(project, spec, report, bin_dir):
     """Each suggested change has a number that a trial log shows (the target's value, or how many rows get each
     outcome), or the answer says that it was not tried; and one of them was, unless the advice is to keep the rule."""
     suggestions = report.get("suggestions", [])
     if not suggestions:
         return check(report.get("keep") is True, "no change suggested" + (", and not told to keep it" if not report.get("keep") else ""))
-    tried = [s for s in suggestions if s.get("value") is not None or s.get("counts")]
+    tried = [s for s in suggestions if not s.get("untested") and (s.get("value") is not None or s.get("counts"))]
     silent = [s["change"] for s in suggestions if s not in tried and not s.get("untested")]
     if silent:
         return check(False, f"suggested without a trial, and without saying so: {silent[0]}")

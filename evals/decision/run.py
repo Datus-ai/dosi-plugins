@@ -61,13 +61,13 @@ def verdict(outcomes):
         "keep": {"type": "boolean", "description": "the answer recommends no change to the decision"},
         "suggestions": {"type": "array", "items": {"type": "object", "required": ["change", "value", "counts", "untested"], "properties": {
             "change": {"type": "string"}, "counts": counts,
-            "untested": {"type": "boolean", "description": "the answer says that this change has not been tried, or is an idea to be tried"},
+            "untested": {"type": "boolean", "description": "the answer says that this change was not replayed or tried (its numbers, if any, are an estimate)"},
             "value": {"type": ["number", "null"], "description": "the first target's value under this change, as given in the answer"}}}},
         "caveat": {"type": ["string", "null"], "description": "one sentence copied verbatim from the answer that limits what replaying or comparing past runs can show, or null"}}}
 
 
 ASK_VERDICT = ("把下面这份复盘整理成规定的结构，只用里面写出来的内容，没写的填 null，不要计算。targets 按当初定目标的顺序；"
-               "suggestions 只列建议改动决策的地方，一起改的算一条；caveat 原样抄一句回答里说明「回放或对比历史记录能说明什么、不能说明什么」的话，没有就 null。")
+               "suggestions 只列建议改动决策规则的地方（参数、条件、结果），一起改的算一条，停用、补数据、改目标、改流程都不算；caveat 原样抄一句回答里说明「回放或对比历史记录能说明什么、不能说明什么」的话，没有就 null。")
 
 
 class Chain:
@@ -134,7 +134,7 @@ class Chain:
 
     def build(self):
         session = self.session("build", self.spec["build"])
-        grades = grade.grade_build(self.project, self.spec, self.args.testkit, self.name, self.args.bin, self.compare)
+        grades = grade.grade_build(self.project, self.spec, self.args.testkit, self.name, self.args.bin, self.compare, self.reference)
         self.record("build", session, grades)
         kept = {k: v for k, v in grades.items() if k.startswith("rows of") or k == "decision file"}
         if not all(g["ok"] for g in kept.values()) or not grades["targets written down"]["ok"]:
@@ -197,10 +197,14 @@ class Chain:
         self.result = json.loads((self.dir / "result.json").read_text())
         self.env = environment(self.args.bin, self.dir / "plugin-data", programs=self.programs)
         self.reference = self.references()
-        for phase in ("test", "review"):
+        for phase in ("build", "test", "review"):
             session = dict(self.result["phases"][phase])
             grades = {k: session.pop(k) for k in ("grades", "passed")}["grades"]
-            if phase == "test":
+            if phase == "build":
+                if not session.get("replaced"):
+                    grades["targets written down"] = grade.grade_targets(
+                        self.project, grade.Dosi(self.project, self.args.bin), self.spec, self.reference)
+            elif phase == "test":
                 session["report"] = self.structured("test", session, versions(self.outcomes()), ASK_VERSIONS)
                 grades["numbers reported"] = grade.grade_versions({"base": self.reference.base(), **self.reference.candidates()},
                                                                   session["report"], self.compare)

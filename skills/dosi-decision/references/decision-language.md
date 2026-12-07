@@ -128,7 +128,9 @@ outcome: `all.rate(outcome in ('A', 'B')) <= 0.5`.
 An `expect` in the decision judges the run itself and sees nothing later than
 its day. A line of a `.check` file is written the same way and judges logged
 runs afterwards, so it may look ahead with `time_range: next N days`, the N
-days after the as-of day:
+days after the as-of day. A rule that runs in the morning on last week's data
+leaves out the day itself that way; `next 7 days, offset: 1 day` starts with
+it. Tell the user which one you wrote:
 
 ```check
 # A warned store should sell at least as much in the week after.
