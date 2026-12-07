@@ -127,16 +127,19 @@ reuse in later questions.
 
 ## Decisions: rules over your metrics
 
-Once the model has the metrics, you can turn a business rule into a
-**decision**: every store, customer, loan or item gets exactly one outcome as
-of a day, from the metrics and its own properties. Say each of these in your
-own words:
+Some questions come back every week and end in an action, not in a number:
+which of these needs someone, and what should they do? A **decision** answers
+them the same way every time. It gives each store, customer or item exactly
+one outcome as of a day, from the metrics and its own properties, and keeps
+every run, so that you can see later whether it worked and change it. Say each
+of these in your own words:
 
 | You say | What happens |
 |---|---|
-| "Every Monday, give each store a verdict: below 90% of target three weeks in a row is critical, …" | Writes `dosi/decisions/<name>.decision`, checks it against the model, runs it on a day and shows the outcomes |
-| "Compare 85% and 95% over the last seven Mondays" | Runs the versions over those days and shows, side by side, the outcomes, the rows that moved and what changed in the rule. The file stays as it is until you pick one |
-| "Put it into production: a script for the scheduler, and an MCP config for our other agent" | Writes both and makes the first production run. Every production run is recorded under `.dosi/production/<name>`, whichever way it was made |
+| "Some stores are slipping. I want someone to look at the right ones every week" | Looks at your data, then asks a few questions with answers to pick from: who acts on it, how many they can handle, how you would see that it works. Each choice says what it would have flagged last week. Then it builds the decision |
+| "Every Monday, give each store a verdict: below 90% of target three weeks in a row is critical, …" | Builds it as you said, runs it on a day, and shows the outcomes, an example and what will show later whether it works |
+| "Compare 85% and 95% over the last seven Mondays" | Runs the versions over those days and shows, side by side, the outcomes, the ones that moved and what changed in the rule. The decision stays as it is until you pick one |
+| "Put it into production: a script for the scheduler, and an MCP config for our other agent" | Writes both and makes the first production run. Every production run is on record, whichever way it was made |
 | "It has been live for six weeks. Did it reach its target, and what should change?" | Judges what production decided by what happened afterwards, tries each change on those same days before suggesting it, and says what past data cannot tell |
 
 A rule may call your own Python functions, such as a scorecard. They run only

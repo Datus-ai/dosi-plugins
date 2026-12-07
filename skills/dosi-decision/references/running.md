@@ -84,6 +84,10 @@ plugin is for the agent. For a schedule, one line of cron:
 0 7 * * 1  cd /srv/stores && python jobs/store_check.py
 ```
 
+cron's PATH is short. Name python or dosi by its full path there, and check
+that this very one can do it (`<path>/dosi decision list`, or `<path>/python -c
+"import dosi_engine"`): a machine may have several, one of them too old.
+
 ## Through MCP
 
 In Claude Code with this plugin, `run_decision` is there as soon as
