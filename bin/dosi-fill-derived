@@ -7,7 +7,8 @@ that expansion; this command takes it from `dosi validate` and writes it in
 place, so the expansion is never typed by hand:
 
   1. write the derived metric with its `derive` declaration and, as its
-     `expression`, any aggregate over a field it uses (`COUNT(orders.order_id)`);
+     `expression`, any aggregate over a field it uses, in `expression.sql`
+     (`{sql: COUNT(orders.order_id)}`);
   2. run `dosi-fill-derived` (after a batch of such metrics, not after each);
   3. it rewrites those `expression`s and validates again.
 
@@ -15,8 +16,11 @@ place, so the expansion is never typed by hand:
 
 Only `derive_expression_mismatch` errors that name the expansion are
 touched; every other problem is left for the author and listed in the
-output. The rewritten `expression` keeps the metric's first dialect and is
-written on one line as `{dialects: [{dialect: D, expression: "..."}]}`.
+output. The rewritten `expression` keeps the placeholder's shape, on one
+line: a placeholder in `sql` (or with no shape dosi reads) becomes
+`{sql: "..."}`; a placeholder written as a dialect entry becomes one entry
+of its first dialect under the key it used, `nonportable_dialects` or
+`dialects`.
 Output: one JSON object — `filled` (how many metrics), `valid`,
 `remaining_count` and the first eight `remaining` problems (code / location /
 message / hint).
@@ -124,6 +128,22 @@ def flow_extent(lines, start, col):
     return None
 
 
+def expression_for(old, sql):
+    """The one-line `expression` that writes `sql` in the placeholder's shape.
+
+    `sql` wins over dialect entries (dosi reads it first), so a placeholder
+    with an `sql` key is rewritten as `sql` alone; one written only as
+    dialect entries keeps its first dialect and the key it used."""
+    text = json.dumps(sql, ensure_ascii=False)
+    if re.search(r"(?:^|[{,\s])sql\s*:", old):
+        return "{sql: %s}" % text
+    d = re.search(r"dialect:\s*['\"]?([A-Za-z_0-9]+)", old)
+    if not d:
+        return "{sql: %s}" % text
+    key = "nonportable_dialects" if re.search(r"nonportable_dialects\s*:", old) else "dialects"
+    return "{%s: [{dialect: %s, expression: %s}]}" % (key, d.group(1), text)
+
+
 def fill(lines, name, sql):
     """Rewrite metric `name`'s core expression in place; True when done."""
     for start, end in metric_regions(lines):
@@ -150,11 +170,8 @@ def fill(lines, name, sql):
                     stop = k + 1
                     while stop < j and (blank(lines[stop]) or indent_of(lines[stop]) > key_col):
                         stop += 1
-                old = "\n".join(lines[k:stop])
-                d = re.search(r"dialect:\s*['\"]?([A-Za-z_]+)", old)
-                dialect = d.group(1) if d else "ANSI_SQL"
-                lines[k:stop] = [" " * key_col + "expression: {dialects: [{dialect: %s, expression: %s}]}"
-                                 % (dialect, json.dumps(sql, ensure_ascii=False))]
+                old = "\n".join(lines[k:stop])[key_col + len("expression:"):]
+                lines[k:stop] = [" " * key_col + "expression: " + expression_for(old, sql)]
                 return True
             return False
     return False
