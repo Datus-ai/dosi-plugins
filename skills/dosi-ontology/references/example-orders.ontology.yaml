@@ -2,7 +2,7 @@
 # Three files: model-orders.yaml (the model), this ontology (concepts only),
 # example-orders.mapping.yaml (which column each concept and link is).
 # Check: dosi --mapping example-orders.mapping.yaml validate
-version: 0.2.0.dev0
+version: 0.3.0.dev0
 name: Sales
 description: >
   Orders, customers and products. An Order is placed by one Customer and

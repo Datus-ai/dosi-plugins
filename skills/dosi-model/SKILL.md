@@ -21,7 +21,9 @@ included.
 
 The model is one file, `dosi/model.yaml`: Apache Ossie (formerly OSI) with
 dosi's `DATUS` extensions. You write it with the file editor; dosi validates
-and runs it.
+and runs it. Every expression goes in `expression.sql`, in Ossie SQL (the
+contract's `expression_language`); a `nonportable_dialects` entry is only
+for a construct of the warehouse Ossie SQL cannot write.
 
 `dosi`, `dosi-reconcile` and `dosi-fill-derived` are on PATH in Claude Code;
 in other agents they are in the plugin's `bin/` folder, two levels above
@@ -39,7 +41,7 @@ Never open `dosi-connections.yaml`, `secrets.env`, `.env*` or `profiles.yml`.
 - **The DATUS extensions**: [references/datus-contract.yaml](references/datus-contract.yaml)
   is dosi's contract for every extension key (`window`, `derive`, `time`,
   `lod`, `parameter_declaration`, …) with an example of each. Read the whole
-  file once (about 700 lines) before the first extension key you write,
+  file once (about 900 lines) before the first extension key you write,
   rather than searching it, and never invent keys.
   [references/ossie-authoring.md](references/ossie-authoring.md) shows the
   layering on one small model.
@@ -97,8 +99,8 @@ description of what the number means.
 
 A derived metric (`derive` filter or compose) also needs its expansion as
 the core `expression`. Do not work it out by hand: write any aggregate over
-a field the metric reads as a placeholder, and after the batch run
-`dosi-fill-derived` once. It writes every expansion from dosi's own
+a field the metric reads as a placeholder in `expression.sql`, and after
+the batch run `dosi-fill-derived` once. It writes every expansion from dosi's own
 computation and validates again. Until then validation reports
 `derive_expression_mismatch`, which is expected.
 
@@ -140,6 +142,15 @@ original question with the dosi-query skill, if there was one.
   - Change it: edit the metric, rename it when its meaning changes, tell the
     user what uses the old name, validate and check again.
 - **A broken model**: validate, read the errors, fix the smallest thing.
+- **An expression written as a dialect entry** (`dialects` or
+  `nonportable_dialects`, often `ANSI_SQL`): whenever you change it, for any
+  reason, also write it in `expression.sql`, and leave the entries as they
+  are (dosi reads `sql` first). When part of it only that warehouse can
+  write, keep it an entry of the datasource's dialect and write no `sql`.
+  Do the same when validation or a query reports `unparseable_expression`
+  or `invalid_datus_extension` asking for Ossie SQL. After such a rewrite,
+  run one query to check the number. Do not go looking for other entries
+  to rewrite.
 
 The dosi-modeler subagent (Claude Code) runs the same flow in the
 background; use it only when the user asks for that.

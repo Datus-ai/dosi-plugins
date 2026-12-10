@@ -7,12 +7,16 @@ are in dosi's examples (the `examples_dir` in `dosi info --format json`),
 and every key is explained at
 https://dosi.datus.ai/datus-extensions/.
 
-Replace `<dialect>` with the warehouse's expression dialect (`POSTGRESQL`,
-`SNOWFLAKE`, …; `ANSI_SQL` works everywhere) and `<v>` with the contract's
-version (`envelope.version.generated_value`, e.g. `1.14`).
+Write every expression in `expression.sql`, in Ossie SQL: the contract's
+`expression_language` section lists its rules and the functions it has,
+with the warehouses that cannot run each. Only a construct of the
+warehouse that Ossie SQL cannot write goes in an
+`expression.nonportable_dialects` entry, keyed by the datasource's dialect
+(`STARROCKS`, `POSTGRESQL`, …). Replace `<v>` with the contract's version
+(`envelope.version.generated_value`, e.g. `1.14`).
 
 ```yaml
-version: 0.2.0.dev0
+version: 0.3.0.dev0
 name: sales
 description: Monthly sales by region
 datasets:
@@ -20,52 +24,52 @@ datasets:
     source: shop.orders                   # the table, as the warehouse names it
     fields:
       - name: order_id                    # an identifier: queryable, not offered as a grouping
-        expression: {dialects: [{dialect: <dialect>, expression: order_id}]}
-        custom_extensions: [{vendor_name: DATUS, data: '{"v":"<v>","is_dimension":false}'}]
+        expression: {sql: order_id}
+        nonportable_extensions: [{vendor_name: DATUS, data: {v: "<v>", is_dimension: false}}]
       - name: customer_id
-        expression: {dialects: [{dialect: <dialect>, expression: customer_id}]}
-        custom_extensions: [{vendor_name: DATUS, data: '{"v":"<v>","is_dimension":false}'}]
+        expression: {sql: customer_id}
+        nonportable_extensions: [{vendor_name: DATUS, data: {v: "<v>", is_dimension: false}}]
       - name: region
-        expression: {dialects: [{dialect: <dialect>, expression: region}]}
+        expression: {sql: region}
       - name: month                       # business time, stored as text 'YYYY-MM'
-        expression: {dialects: [{dialect: <dialect>, expression: order_month}]}
+        expression: {sql: order_month}
         dimension: {is_time: true}
-        custom_extensions:
+        nonportable_extensions:
           - vendor_name: DATUS
-            data: '{"v":"<v>","requires":["time"],"time":{"format":"%Y-%m","storage":"string","granularity":"month"}}'
+            data: {v: "<v>", requires: [time], time: {format: "%Y-%m", storage: string, granularity: month}}
       - name: amount
-        expression: {dialects: [{dialect: <dialect>, expression: amount}]}
+        expression: {sql: amount}
       - name: status
-        expression: {dialects: [{dialect: <dialect>, expression: status}]}
+        expression: {sql: status}
 metrics:
   # base: one aggregate, durable conditions in CASE WHEN
   - name: revenue
     description: Amount of completed orders (cancelled ones excluded)
-    expression: {dialects: [{dialect: <dialect>, expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}]}
+    expression: {sql: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}
   - name: order_count
     description: Number of completed orders
-    expression: {dialects: [{dialect: <dialect>, expression: "COUNT(DISTINCT CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}]}
+    expression: {sql: "COUNT(DISTINCT CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}
   # derived: compose metrics by name; `expression` is the expansion, written by dosi-fill-derived
   - name: avg_order_value
     description: Average amount of a completed order
-    expression: {dialects: [{dialect: <dialect>, expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) / COUNT(DISTINCT CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}]}
-    custom_extensions:
+    expression: {sql: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) / COUNT(DISTINCT CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}
+    nonportable_extensions:
       - vendor_name: DATUS
-        data: '{"v":"<v>","derive":{"type":"compose","expr":"revenue / order_count"}}'
+        data: {v: "<v>", derive: {type: compose, expr: "revenue / order_count"}}
   # window: rank regions within each month (query by month and region)
   - name: revenue_rank
     description: Rank of the region by revenue within the month, 1 = highest
-    expression: {dialects: [{dialect: <dialect>, expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}]}
-    custom_extensions:
+    expression: {sql: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}
+    nonportable_extensions:
       - vendor_name: DATUS
-        data: '{"v":"<v>","window":{"base":"revenue","rank":{"function":"rank","order":{"by":"value","direction":"desc"},"partition":{"mode":"query_dimensions_except","exclude":["orders.region"]}}}}'
+        data: {v: "<v>", window: {base: revenue, rank: {function: rank, order: {by: value, direction: desc}, partition: {mode: query_dimensions_except, exclude: [orders.region]}}}}
   # composed over the window: derive.expr names the rank, so it runs after ranking
   - name: is_top_region
     description: 1 when the region is among the month's top 3 by revenue, else 0
-    expression: {dialects: [{dialect: <dialect>, expression: "CASE WHEN SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) <= 3 THEN 1 ELSE 0 END"}]}
-    custom_extensions:
+    expression: {sql: "CASE WHEN SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) <= 3 THEN 1 ELSE 0 END"}
+    nonportable_extensions:
       - vendor_name: DATUS
-        data: '{"v":"<v>","derive":{"type":"compose","expr":"CASE WHEN revenue_rank <= 3 THEN 1 ELSE 0 END"}}'
+        data: {v: "<v>", derive: {type: compose, expr: "CASE WHEN revenue_rank <= 3 THEN 1 ELSE 0 END"}}
 ```
 
 What the layers buy: `is_top_region` reads `revenue_rank`, which reads
@@ -91,6 +95,7 @@ Points that trip people up:
   name another field (the warehouse rejects that at query time, after
   validation passed) and cannot hold a subquery. A value that needs either
   is a column of a dataset whose `source` is SQL.
-- A window cannot read a D-LOD field: a per-customer value that a region
-  ranks or averages over is a column of a dataset whose source is grouped by
-  customer, not a `fixed(...)` field.
+- A metric written in a `nonportable_dialects` entry is sent to the
+  warehouse as written, so it must be one call of an aggregate the contract
+  lists; a ratio or other arithmetic over aggregates goes in
+  `expression.sql` or in a `derive`.

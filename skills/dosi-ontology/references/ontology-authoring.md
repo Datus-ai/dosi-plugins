@@ -17,7 +17,7 @@ Complete small example (two concepts, two relationships between them — the
 case an ontology exists for):
 
 ```yaml
-version: 0.2.0.dev0
+version: 0.3.0.dev0
 name: Flights
 description: Flights and the airports they leave from and arrive at.
 
@@ -65,7 +65,7 @@ and the mapping, in its own file (`dosi/mapping.yaml`), binding those
 concepts to the model's datasets and fields by name:
 
 ```yaml
-version: 0.2.0.dev0
+version: 0.3.0.dev0
 name: flights_mapping
 ontology_ref: {name: Flights, iri: ./ontology.yaml}
 semantic_model_ref: {name: flights_model, iri: ./model.yaml}   # = the semantic_model name in dosi/model.yaml
