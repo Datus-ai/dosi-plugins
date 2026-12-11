@@ -144,8 +144,9 @@ original question with the dosi-query skill, if there was one.
 - **A broken model**: validate, read the errors, fix the smallest thing.
 - **An expression written as a dialect entry** (`dialects` or
   `nonportable_dialects`, often `ANSI_SQL`): whenever you change it, for any
-  reason, also write it in `expression.sql`, and leave the entries as they
-  are (dosi reads `sql` first). When part of it only that warehouse can
+  reason, rewrite it in `expression.sql` and delete the entries it replaces:
+  dosi reads `sql` first, so they would never be read again, and the next
+  editor would see two versions. When part of it only that warehouse can
   write, keep it an entry of the datasource's dialect and write no `sql`.
   Do the same when validation or a query reports `unparseable_expression`
   or `invalid_datus_extension` asking for Ossie SQL. After such a rewrite,
