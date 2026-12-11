@@ -48,17 +48,22 @@ class ModelLoadingTests(unittest.TestCase):
             cwd=self.project, env=self.env, text=True, capture_output=True, timeout=60,
         )
 
+    def assertRewrittenInPlace(self):
+        """A 0.2 file is rewritten as 0.3 where it is, and dosi leaves no backup beside it."""
+        text = self.model.read_text()
+        self.assertIn("version: 0.3.0.dev0\n", text)
+        self.assertIn("\nname: shop\n", text)
+        self.assertNotIn("semantic_model:", text)
+        self.assertEqual(sorted(path.name for path in self.model.parent.iterdir()), [self.model.name])
+
     def test_first_read_normalizes_actual_nondefault_target_and_reuses_signature(self):
         result = self.hook()
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("\nname: shop\n", self.model.read_text())
+        self.assertRewrittenInPlace()
         snapshot = self.model.read_bytes(), self.model.stat().st_mtime_ns
         result = self.hook()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.model.read_bytes(), self.model.stat().st_mtime_ns), snapshot)
-        backups = list(self.model.parent.glob(".*.bak"))
-        self.assertEqual(len(backups), 1)
-        self.assertEqual(backups[0].read_text(), HISTORICAL)
 
     def test_explicit_model_does_not_load_unrelated_default_companions(self):
         (self.model.parent / "ontology.yaml").write_text("not-a-document: true\n")
@@ -73,22 +78,19 @@ class ModelLoadingTests(unittest.TestCase):
         edited = HISTORICAL.replace("name: revenue", "name: gross_revenue")
         result = self.hook("Write")
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("\nname: shop\n", self.model.read_text())
+        self.assertRewrittenInPlace()
         self.model.write_text(edited)
         result = self.hook("Write", after=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("\nname: shop\n", self.model.read_text())
+        self.assertRewrittenInPlace()
         self.assertIn("name: gross_revenue", self.model.read_text())
-        backups = list(self.model.parent.glob(".*.bak"))
-        self.assertCountEqual([path.read_text() for path in backups], [HISTORICAL, edited])
 
     def test_external_historical_replacement_triggers_a_new_load(self):
         self.assertEqual(self.hook().returncode, 0)
         self.model.write_text(HISTORICAL.replace("name: revenue", "name: gross_revenue"))
         self.assertEqual(self.hook().returncode, 0)
-        self.assertIn("\nname: shop\n", self.model.read_text())
+        self.assertRewrittenInPlace()
         self.assertIn("name: gross_revenue", self.model.read_text())
-        self.assertEqual(len(list(self.model.parent.glob(".*.bak"))), 2)
 
     def test_cached_validation_error_remains_visible_and_repairable(self):
         self.model.write_text(HISTORICAL.replace("SUM(orders.amount)", "SUM(orders.missing)"))

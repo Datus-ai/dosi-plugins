@@ -5,10 +5,13 @@ The decisions and check lines of references/decision-language.md and the
 Python program and MCP configuration of references/running.md are extracted
 and run over a small project, so that what an agent copies works.
 
-    DOSI_DEV_BIN_DIR=<dosi>/target/debug uv run --with duckdb --with pyyaml tests/decision_docs.py
+    DOSI_DEV_BIN_DIR=<dosi>/target/debug uv run --with 'duckdb==1.5.*' --with pyyaml tests/decision_docs.py
 
-Needs dosi and dosi-server in DOSI_DEV_BIN_DIR. The Python program is checked
-when `dosi_engine` can be imported, and reported as skipped otherwise.
+Needs dosi and dosi-server in DOSI_DEV_BIN_DIR. The duckdb module writes the
+test's warehouse file, so it must be a DuckDB that dosi's own can read: 1.5
+for dosi 0.2.3 (a 2.x module writes a file dosi refuses). The Python program
+is checked when `dosi_engine` can be imported, and reported as skipped
+otherwise.
 """
 import importlib.util
 import json
