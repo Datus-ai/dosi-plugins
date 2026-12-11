@@ -3,7 +3,7 @@
 # the ontology (business concepts and how they relate), and this mapping
 # (which dataset key or column each concept and relationship is). The
 # mapping expressions name the model's own datasets and fields.
-version: 0.2.0.dev0
+version: 0.3.0.dev0
 name: sales_mapping
 description: Maps the Sales ontology onto the sales semantic model.
 

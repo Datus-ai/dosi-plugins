@@ -1,5 +1,5 @@
 # The model example-orders.ontology.yaml maps onto (tables in a DuckDB file).
-version: "0.2.0.dev0"
+version: "0.3.0.dev0"
 
 name: sales
 description: Orders, customers and products (orders-200k.duckdb, 2024-01 to 2024-06)
@@ -11,24 +11,24 @@ datasets:
     fields:
       - name: order_id
         description: Order id
-        expression: {dialects: [{dialect: ANSI_SQL, expression: order_id}]}
+        expression: {sql: order_id}
       - name: customer_id
         description: Id of the customer who placed the order
-        expression: {dialects: [{dialect: ANSI_SQL, expression: customer_id}]}
+        expression: {sql: customer_id}
       - name: product_id
         description: Product id
-        expression: {dialects: [{dialect: ANSI_SQL, expression: product_id}]}
+        expression: {sql: product_id}
       - name: order_date
         description: Order date
-        expression: {dialects: [{dialect: ANSI_SQL, expression: order_date}]}
+        expression: {sql: order_date}
         dimension:
           is_time: true
       - name: status
         description: Order status (completed / cancelled)
-        expression: {dialects: [{dialect: ANSI_SQL, expression: status}]}
+        expression: {sql: status}
       - name: amount
         description: Order amount
-        expression: {dialects: [{dialect: ANSI_SQL, expression: amount}]}
+        expression: {sql: amount}
 
   - name: customers
     description: Customers
@@ -37,13 +37,13 @@ datasets:
     fields:
       - name: customer_id
         description: Customer id
-        expression: {dialects: [{dialect: ANSI_SQL, expression: customer_id}]}
+        expression: {sql: customer_id}
       - name: region
         description: The customer's region (north/east/south/west)
-        expression: {dialects: [{dialect: ANSI_SQL, expression: region}]}
+        expression: {sql: region}
       - name: signup_date
         description: Customer signup date
-        expression: {dialects: [{dialect: ANSI_SQL, expression: signup_date}]}
+        expression: {sql: signup_date}
         dimension:
           is_time: true
 
@@ -54,13 +54,13 @@ datasets:
     fields:
       - name: product_id
         description: Product id
-        expression: {dialects: [{dialect: ANSI_SQL, expression: product_id}]}
+        expression: {sql: product_id}
       - name: category
         description: Product category (home/electronics/books/toys)
-        expression: {dialects: [{dialect: ANSI_SQL, expression: category}]}
+        expression: {sql: category}
       - name: unit_cost
         description: Product unit cost
-        expression: {dialects: [{dialect: ANSI_SQL, expression: unit_cost}]}
+        expression: {sql: unit_cost}
 
 relationships:
   - name: orders_to_customers
@@ -77,25 +77,25 @@ relationships:
 metrics:
   - name: revenue
     description: "Revenue: amount of completed orders, cancelled ones excluded"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}]}
+    expression: {sql: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END)"}
   - name: gross_order_amount
     description: "Gross order amount: all orders, cancelled ones included"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: SUM(orders.amount)}]}
+    expression: {sql: SUM(orders.amount)}
   - name: order_count
     description: "Order count: all orders, cancelled ones included"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(orders.order_id)}]}
+    expression: {sql: COUNT(orders.order_id)}
   - name: completed_order_count
     description: Completed orders
-    expression: {dialects: [{dialect: ANSI_SQL, expression: "COUNT(CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}]}
+    expression: {sql: "COUNT(CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}
   - name: cancelled_order_count
     description: Cancelled orders
-    expression: {dialects: [{dialect: ANSI_SQL, expression: "COUNT(CASE WHEN orders.status = 'cancelled' THEN orders.order_id END)"}]}
+    expression: {sql: "COUNT(CASE WHEN orders.status = 'cancelled' THEN orders.order_id END)"}
   - name: cancellation_rate
     description: "Cancellation rate: cancelled orders / all orders"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: "COUNT(CASE WHEN orders.status = 'cancelled' THEN orders.order_id END) / COUNT(orders.order_id)"}]}
+    expression: {sql: "COUNT(CASE WHEN orders.status = 'cancelled' THEN orders.order_id END) / COUNT(orders.order_id)"}
   - name: avg_order_value
     description: "Average order value: revenue / completed orders"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) / COUNT(CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}]}
+    expression: {sql: "SUM(CASE WHEN orders.status = 'completed' THEN orders.amount END) / COUNT(CASE WHEN orders.status = 'completed' THEN orders.order_id END)"}
   - name: buyer_count
     description: "Ordering customers: distinct customers with any order, cancelled ones included"
-    expression: {dialects: [{dialect: ANSI_SQL, expression: COUNT(DISTINCT orders.customer_id)}]}
+    expression: {sql: COUNT(DISTINCT orders.customer_id)}
