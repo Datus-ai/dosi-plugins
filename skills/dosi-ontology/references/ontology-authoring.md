@@ -68,7 +68,7 @@ concepts to the model's datasets and fields by name:
 version: 0.3.0.dev0
 name: flights_mapping
 ontology_ref: {name: Flights, iri: ./ontology.yaml}
-semantic_model_ref: {name: flights_model, iri: ./model.yaml}   # = the semantic_model name in dosi/model.yaml
+semantic_model_ref: {name: flights_model, iri: ./model.yaml}   # = the name at the top of dosi/model.yaml
 concept_mappings:
   - concept: Airport
     object_mappings:

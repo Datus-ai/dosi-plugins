@@ -5,12 +5,6 @@
 # The files only dosi and the user open: connection configs and secrets.
 dosi_guarded='(profiles\.yml|dosi-connections\.ya?ml|secrets\.env|\.snowsql/|\.databrickscfg|\.my\.cnf|\.mylogin\.cnf|\.pgpass|\.pg_service\.conf|\.datus/conf/agent\.yml|conf/agent\.yml|(^|[/[:space:]"'"'"'=])\.env(\.[A-Za-z0-9_-]+)?($|[[:space:]"'"'"';|&)]))'
 
-# dosi plans every query with planner v2, which reads expression.sql as Ossie
-# SQL. Every path to the engine (bin/dosi, bin/dosi-mcp, and the hooks and
-# tools that call them) sources this file; a DOSI_PLANNER the user set stays.
-: "${DOSI_PLANNER:=v2}"
-export DOSI_PLANNER
-
 # Plugin root: the directory holding .claude-plugin/. Callers set
 # DOSI_LIB_ROOT before sourcing when CLAUDE_PLUGIN_ROOT is not exported
 # (bin/ wrappers run inside Bash tool calls, where it is not).
