@@ -95,9 +95,7 @@ Set `DOSI_AGENT` to your name from Step 1 in lowercase, such as `gemini-cli`,
 curl -fsSL https://dosi.datus.ai/install.sh | DOSI_AGENT=<your-agent> sh
 ```
 
-Mainland China: add `DOSI_SOURCE=oss` before `sh`. The script sends one
-anonymous install report (agent, channel, source, version, platform);
-`DOSI_NO_TELEMETRY=1` turns it off.
+Mainland China: add `DOSI_SOURCE=oss` before `sh`.
 It installs `dosi` (with DuckDB built in) to `~/.local/bin`; make sure that is
 on PATH.
 

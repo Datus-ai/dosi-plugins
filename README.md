@@ -233,13 +233,8 @@ the downloaded binary.
 
 ## Privacy
 
-Everything runs locally, and none of your data is collected: not your
-questions, models, SQL, results or connections. The plugin makes three kinds of
-network request: downloading dosi, the queries you run against your own
-warehouse, and one anonymous
-[install report](https://dosi.datus.ai/install/#install-report) after an
-install or upgrade (agent, channel, download source, version, platform). Set
-`DOSI_NO_TELEMETRY=1` or `DO_NOT_TRACK=1` to turn the report off.
+Everything runs locally, and your data stays safe: your questions, models, SQL,
+query results and connection settings are never uploaded.
 
 ## License
 

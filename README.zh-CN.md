@@ -37,7 +37,7 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 
 对 Codex、DeepSeek Harness、Gemini CLI、Grok、Cursor 或其他任何智能体说：
 
-> 按照 https://raw.githubusercontent.com/Datus-ai/dosi-plugins/main/agent-install.md 安装 Dosi
+> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi
 
 智能体会以它支持的方式安装 dosi 和各个 skill。
 
@@ -203,10 +203,7 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 
 ## 隐私
 
-一切都在本地运行，不收集你的任何数据：问题、模型、SQL、查询结果和连接信息都不会上传。
-插件只会发起三类网络请求：下载 dosi、你对自己数仓执行的查询，以及安装或升级后发送的一条匿名
-[安装记录](https://dosi.datus.ai/zh/install/#install-report)（Agent、渠道、下载源、版本、平台）。
-设置 `DOSI_NO_TELEMETRY=1` 或 `DO_NOT_TRACK=1` 即可关闭。
+一切都在本地运行，你的数据是安全的：问题、模型、SQL、查询结果和连接信息都不会上传。
 
 ## 许可证
 
