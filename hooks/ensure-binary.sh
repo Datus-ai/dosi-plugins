@@ -43,7 +43,10 @@ source_=$(dosi_source)
 # No DOSI_VERSION: the installer resolves the newest release itself.
 log="$bin/install.log"
 mkdir -p "$stage"
+via=plugin
+[ $upgrade -eq 1 ] && via=plugin-upgrade
 if DOSI_INSTALL_DIR="$stage" DOSI_SOURCE="$source_" XDG_DATA_HOME="$(dosi_data)/share" \
+   DOSI_AGENT="$(dosi_agent)" DOSI_VIA="$via" \
    sh "${DOSI_INSTALLER:-$DOSI_LIB_ROOT/hooks/install.sh}" >"$log" 2>&1 \
    && ver=$("$stage/dosi" --version 2>/dev/null | awk '{print $2}') && [ -n "$ver" ]; then
   :
