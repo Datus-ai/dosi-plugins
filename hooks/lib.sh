@@ -110,6 +110,25 @@ dosi_source() {
   esac
 }
 
+# The agent this plugin is installed in, for the installer's install report:
+# DOSI_AGENT, else whose plugin directory we run from. The environment is not
+# used, because one agent started from another inherits its variables.
+dosi_agent() {
+  if [ -n "${DOSI_AGENT:-}" ]; then
+    printf '%s\n' "$DOSI_AGENT"
+    return
+  fi
+  case "${DOSI_LIB_ROOT:-$(dosi_root)}" in
+    "${CODEX_HOME:-$HOME/.codex}"/*) echo codex ;;
+    "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/*) echo claude-code ;;
+    "$HOME"/.dsh/*|*/dsh-plugin-dosi*) echo dsh ;;
+    "$HOME"/.gemini/*) echo gemini-cli ;;
+    "$HOME"/.grok/*) echo grok ;;
+    "$HOME"/.copilot/*) echo copilot ;;
+    *) echo unknown ;;
+  esac
+}
+
 # Start the installer detached, so no caller waits on a download.
 dosi_install_in_background() {
   if command -v setsid >/dev/null 2>&1; then

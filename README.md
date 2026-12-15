@@ -40,7 +40,7 @@ On Claude Code 2.1.275 or later, one line does both steps:
 
 Say this to Codex, DeepSeek Harness, Gemini CLI, Grok, Cursor, or any other agent:
 
-> Install Dosi by following https://raw.githubusercontent.com/Datus-ai/dosi-plugins/main/agent-install.md
+> Install Dosi by following https://dosi.datus.ai/agent-install.md
 
 The agent installs dosi and the skills in the way that agent supports.
 
@@ -233,9 +233,8 @@ the downloaded binary.
 
 ## Privacy
 
-Everything runs locally. The plugin makes two kinds of network request: the
-one-time binary download, and the queries you run against your own
-warehouse. There is no telemetry.
+Everything runs locally, and your data stays safe: your questions, models, SQL,
+query results and connection settings are never uploaded.
 
 ## License
 

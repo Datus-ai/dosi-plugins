@@ -3,7 +3,7 @@
 > **For humans:** paste this into your coding agent (Claude Code, Codex,
 > DeepSeek Harness, Gemini CLI, Grok, Cursor, …):
 >
-> `Install Dosi by following https://raw.githubusercontent.com/Datus-ai/dosi-plugins/main/agent-install.md`
+> `Install Dosi by following https://dosi.datus.ai/agent-install.md`
 
 ---
 
@@ -88,11 +88,14 @@ or copy `skills/*` from the repository into the agent's skills directory
 
 ## Step 3 — Install the dosi binary (Gemini CLI, Grok and other agents)
 
+Set `DOSI_AGENT` to your name from Step 1 in lowercase, such as `gemini-cli`,
+`grok` or `cursor`:
+
 ```bash
-curl -fsSL https://dosi.datus.ai/install.sh | sh
+curl -fsSL https://dosi.datus.ai/install.sh | DOSI_AGENT=<your-agent> sh
 ```
 
-Mainland China: `curl -fsSL https://dosi.datus.ai/install.sh | DOSI_SOURCE=oss sh`.
+Mainland China: add `DOSI_SOURCE=oss` before `sh`.
 It installs `dosi` (with DuckDB built in) to `~/.local/bin`; make sure that is
 on PATH.
 

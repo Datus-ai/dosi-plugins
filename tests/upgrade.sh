@@ -18,6 +18,7 @@ cat > "$T/fake-install.sh" <<'EOF'
 v=$(cat "$FAKE_LATEST")
 [ "$v" = fail ] && { echo "network down"; exit 1; }
 mkdir -p "$DOSI_INSTALL_DIR"
+printf '%s %s\n' "$DOSI_AGENT" "$DOSI_VIA" > "$HOME/report"
 printf '#!/bin/sh\necho "dosi %s"\n' "$v" > "$DOSI_INSTALL_DIR/dosi"
 printf '#!/bin/sh\necho "dosi-server %s"\n' "$v" > "$DOSI_INSTALL_DIR/dosi-server"
 chmod +x "$DOSI_INSTALL_DIR/dosi" "$DOSI_INSTALL_DIR/dosi-server"
@@ -31,7 +32,7 @@ min() { printf '%s\n' "$1" > "$P/DOSI_MIN_VERSION"; }
 export HOME="$T/home" DOSI_PLUGIN_DATA="$T/data" FAKE_LATEST="$T/latest" \
   DOSI_INSTALLER="$T/fake-install.sh" DOSI_MANIFEST_URL="file://$T/manifest.json" \
   CLAUDE_PROJECT_DIR="$T/proj"
-unset DOSI_DEV_BIN_DIR CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA DOSI_SOURCE 2>/dev/null
+unset DOSI_AGENT CODEX_HOME CLAUDE_CONFIG_DIR DOSI_DEV_BIN_DIR CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA DOSI_SOURCE 2>/dev/null
 current() { readlink "$T/data/bin/current"; }
 
 # Version order.
@@ -46,6 +47,11 @@ min 0.1.15; release 0.1.16
 out=$(sh "$P/hooks/ensure-binary.sh")
 expect "first install prints the release" "$out" "0.1.16"
 [ "$(current)" = 0.1.16 ] && ok "current points at the newest" || bad "current is $(current)"
+expect "the installer learns the channel" "$(cat "$HOME/report")" "unknown plugin"
+agent_at() { env -u DOSI_AGENT DOSI_LIB_ROOT="$1" sh -c '. "$0/hooks/lib.sh"; dosi_agent' "$P"; }
+expect "codex by its plugin directory" "$(agent_at "$HOME/.codex/plugins/cache/x/dosi/1")" codex
+expect "claude code by its plugin directory" "$(agent_at "$HOME/.claude/plugins/cache/x/dosi/1")" claude-code
+expect "dsh by its package" "$(agent_at "/w/node_modules/dsh-plugin-dosi")" dsh
 expect "the shim runs it" "$("$P/bin/dosi" --version)" "dosi 0.1.16"
 
 # Checking and upgrading.
@@ -54,6 +60,7 @@ release 0.1.17
 expect "check: newer out" "$("$P/bin/dosi-upgrade" --check)" '"latest":"0.1.17","newer":true'
 expect "check remembers the newest" "$(cat "$T/data/bin/.latest")" "0.1.17"
 expect "upgrade installs it" "$("$P/bin/dosi-upgrade")" '"from":"0.1.16","to":"0.1.17","changed":true'
+expect "an upgrade is reported as one" "$(cat "$HOME/report")" "unknown plugin-upgrade"
 [ "$(current)" = 0.1.17 ] && [ -f "$T/data/bin/0.1.16/.ok" ] \
   && ok "current moved, the old release kept" || bad "after upgrade: current $(current)"
 expect "upgrade again: nothing to do" "$("$P/bin/dosi-upgrade")" '"changed":false'

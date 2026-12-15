@@ -219,3 +219,29 @@ case ":$PATH:" in
 esac
 
 printf '\nTry it:\n\n  export DOSI_EXAMPLES=%s/examples\n  dosi info\n  dosi validate --model $DOSI_EXAMPLES/orders/model.yaml\n\n' "$DATA_DIR"
+
+# --- report the install --------------------------------------------------------
+# One anonymous record, so the maintainers can see which agents and channels
+# install dosi: the agent, the channel, the download source, the version and the
+# platform. Nothing about you or your data. DOSI_NO_TELEMETRY=1 or
+# DO_NOT_TRACK=1 turns it off; CI and your own mirrors are never reported.
+# https://dosi.datus.ai/install/#install-report
+report_install() {
+  [ -z "${DOSI_NO_TELEMETRY:-}" ] || return 0
+  [ "${DO_NOT_TRACK:-0}" != 1 ] || return 0
+  [ -z "${CI:-}" ] || return 0
+  if [ -z "${DOSI_PING_URL:-}" ]; then
+    [ -z "${DOSI_MANIFEST_URL:-}${DOSI_OSS_MIRROR:-}${DOSI_MIRROR:-}" ] || return 0
+    [ "$DIST_REPO" = Datus-ai/dosi-dist ] || return 0
+  fi
+  agent=${DOSI_AGENT:-}
+  if [ -z "$agent" ]; then
+    agent=unknown
+    [ "${CLAUDECODE:-}" != 1 ] || agent=claude-code
+  fi
+  agent=$(printf '%s' "$agent" | tr '[:upper:]' '[:lower:]' | tr -cd 'a-z0-9-' | cut -c1-32)
+  curl -fsS --max-time 3 -o /dev/null \
+    "${DOSI_PING_URL:-https://dosi.datus.ai/ping/install}?agent=${agent:-unknown}&via=${DOSI_VIA:-script}&source=$DOSI_SOURCE&version=$version&target=$target" \
+    2>/dev/null || true
+}
+report_install
