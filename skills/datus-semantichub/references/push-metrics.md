@@ -73,3 +73,15 @@ that exact configRevision. A binding-only MR is valid.
    failure recover only this MR and revision with a new proof. If the revision
    changed reread and compare before proceeding. Never claim UIDs by name.
    Keep the merged baseline unchanged until the next post-merge Pull.
+
+## Restore a Shared Baseline
+
+When status.py reports a tracked base with `baseCacheAvailable=false` or
+diff.py returns `BASE_CACHE_MISSING`, use `modelPath` from status.py and
+request the exact `base.baseCommit` with prepare_model_download. Use a fresh
+download challenge and omit expectedHeadCommit for a historical snapshot.
+Verify modelUid, snapshotCommit and contentHash against the lock. Pass the
+download fields to pull.py with `cacheOnly=true`, then rerun diff.py.
+This restores private bytes without overwriting edits or advancing the lock.
+If the historical version is inaccessible, stop and report it. Never
+substitute HEAD or reset the working file to reconstruct a baseline.

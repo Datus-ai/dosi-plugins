@@ -1,9 +1,8 @@
 """Install merged bytes or recover an authorized MR without moving its base."""
-import fcntl
 import json
 import os
 import re
-from transfer import atomic, cache, check, digest, lock, read, request, run, safe, save
+from transfer import atomic, cache, check, digest, locked_models, read, request, run, safe, save
 
 
 def pull(args):
@@ -14,14 +13,16 @@ def pull(args):
     data, expected = request(args, "download")
     check(0 < len(data) == args["sizeBytes"] and digest(data) == target, "HASH_MISMATCH")
     data.decode("utf8")
-    fd = os.open(".", os.O_RDONLY)
-    try:
-        fcntl.flock(fd, fcntl.LOCK_EX)
-        state = lock()
+    with locked_models() as state:
         models = state["models"]
         check(not any(v["modelUid"] == uid and k != name for k, v in models.items()), "TRACKED_ELSEWHERE")
         base = models.get(name)
         check(not base or base["modelUid"] == uid, "MODEL_IDENTITY_MISMATCH")
+        if args.get("cacheOnly"):
+            check(commit and base and base["baseCommit"] == commit and base["contentHash"] == target
+                  and base["modelPath"] == args["modelPath"], "BASE_MISMATCH")
+            atomic(cache(args, uid + target), data)
+            return dict(state="cached", localPath=name, **base)
         receipt = cache(args, "receipt:" + name)
         rec = json.loads(receipt.read_text()) if receipt.exists() else {}
         journal = cache(args, "pending:" + name)
@@ -63,8 +64,6 @@ def pull(args):
         else:
             entry["baseCommit"] = base["baseCommit"] if base else None
         return dict(**entry, localPath=name, state="pulled" if commit else "normalized")
-    finally:
-        os.close(fd)
 
 
 if __name__ == "__main__":

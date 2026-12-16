@@ -6,7 +6,9 @@ from transfer import cache, check, digest, lock, read, run
 def diff(args):
     name = args["localPath"]
     base = lock()["models"].get(name)
-    before = cache(args, base["modelUid"] + base["contentHash"]).read_bytes() if base else b""
+    cached = cache(args, base["modelUid"] + base["contentHash"]) if base else None
+    check(not cached or cached.is_file(), "BASE_CACHE_MISSING")
+    before = cached.read_bytes() if cached else b""
     check(not base or digest(before) == base["contentHash"], "BASE_MISMATCH")
     after = read(name) or b""
     result = dict(changed=before != after, summary=dict(beforeBytes=len(before), afterBytes=len(after)), truncated=False)

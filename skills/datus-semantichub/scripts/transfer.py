@@ -1,5 +1,7 @@
 """One proof per file. All commands take a single JSON object on stdin."""
 import base64
+from contextlib import contextmanager
+import fcntl
 import datetime
 import hashlib
 import http.client
@@ -112,6 +114,18 @@ def cache(args, label):
     path = private(args) / digest(label.encode())[7:]
     check(not path.is_symlink(), "UNSAFE_CACHE")
     return path
+
+
+@contextmanager
+def locked_models():
+    # Replacing the lock file changes its inode. Serialize on the stable
+    # repository directory, and read the current file only after acquiring it.
+    fd = os.open(".", os.O_RDONLY)
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX)
+        yield lock()
+    finally:
+        os.close(fd)
 
 
 def lock():

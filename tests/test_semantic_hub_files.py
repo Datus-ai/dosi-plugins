@@ -2,6 +2,7 @@ import json
 import os
 from pathlib import Path
 import sys
+import subprocess
 import tempfile
 import unittest
 from unittest.mock import patch, Mock
@@ -67,6 +68,45 @@ class LocalHub(unittest.TestCase):
         with self.assertRaises(ValueError):
             pull(self.ticket(self.source, snapshotCommit="b"*40))
         self.assertEqual(path.read_text(), "edited")
+
+    def test_shared_lock_restores_private_base_without_overwriting(self):
+        commit = "a" * 40
+        pull(self.ticket(self.source, snapshotCommit=commit))
+        self.args["userId"] = "bob"
+        path = safe(self.args["localPath"])
+        path.write_text("edited")
+        lock = Path(".datus/semantichub.lock")
+        original = lock.read_bytes()
+        self.assertFalse(status(self.args)["baseCacheAvailable"])
+        self.assertEqual(status(self.args)["modelPath"], "models/sales")
+        with self.assertRaisesRegex(ValueError, "BASE_CACHE_MISSING"):
+            diff(self.args)
+        with self.assertRaisesRegex(ValueError, "BASE_MISMATCH"):
+            pull(self.ticket(self.source, snapshotCommit="b"*40, cacheOnly=True))
+        pull(self.ticket(self.source, snapshotCommit=commit, cacheOnly=True))
+        self.assertTrue(status(self.args)["baseCacheAvailable"])
+        self.assertTrue(diff(self.args)["changed"])
+        self.assertEqual(path.read_text(), "edited")
+        self.assertEqual(original, lock.read_bytes())
+
+    def test_confirm_move_rereads_after_concurrent_pull(self):
+        pull(self.ticket(self.source, snapshotCommit="a"*40))
+        moved = "dosi/models/moved.yml"
+        safe(self.args["localPath"]).rename(safe(moved))
+        args = dict(self.args, localPath=moved, confirmMove=True)
+        with transfer.locked_models() as state:
+            child = subprocess.Popen([sys.executable, "-c",
+                "import sys,json;sys.path.insert(0,sys.argv[1]);from status import status;"
+                "print('ready',flush=True);status(json.loads(sys.argv[2]))",
+                str(Path(transfer.__file__).parent), json.dumps(args)], stdout=subprocess.PIPE)
+            self.assertEqual(child.stdout.readline(), b"ready\n")
+            with self.assertRaises(subprocess.TimeoutExpired):
+                child.wait(timeout=0.2)
+            state["models"]["other.yml"] = dict(state["models"][self.args["localPath"]], modelUid="other")
+            transfer.save(safe(".datus/semantichub.lock", True), state)
+        child.communicate(timeout=5)
+        self.assertEqual(child.returncode, 0)
+        self.assertEqual(set(transfer.lock()["models"]), {moved, "other.yml"})
 
     def test_writeback_requires_recorded_revision_and_preserves_base(self):
         pull(self.ticket(self.source, snapshotCommit="a"*40))

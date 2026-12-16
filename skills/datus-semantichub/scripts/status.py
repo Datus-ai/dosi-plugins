@@ -1,11 +1,15 @@
 """Compare the working copy to the last merged snapshot, or record an MR receipt."""
 import json
-from transfer import cache, check, digest, lock, read, run, save, safe
+from transfer import cache, check, digest, locked_models, read, run, save, safe
 
 
 def status(args):
+    with locked_models() as state:
+        return inspect_local(args, state["models"])
+
+
+def inspect_local(args, models):
     name = args["localPath"]
-    models = lock()["models"]
     data = read(name)
     value = digest(data) if data else None
     entry = models.get(name)
@@ -30,7 +34,10 @@ def status(args):
                           or args.get("upstreamHash", entry["contentHash"]) != entry["contentHash"])
     state = ("missing" if not data else "untracked" if not entry else "diverged" if changed and upstream
              else "modified" if changed else "behind" if upstream else "clean")
-    return dict(state=state, localPath=name, modelUid=entry["modelUid"] if entry else None,
+    cached = cache(args, entry["modelUid"] + entry["contentHash"]) if entry else None
+    available = bool(cached and cached.is_file() and digest(cached.read_bytes()) == entry["contentHash"])
+    return dict(state=state, modelPath=entry["modelPath"] if entry else None, baseCacheAvailable=available,
+                localPath=name, modelUid=entry["modelUid"] if entry else None,
                 base=base, sourceHash=value, sizeBytes=len(data or b""), receipt=previous)
 
 
