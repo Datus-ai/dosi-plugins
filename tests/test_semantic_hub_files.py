@@ -148,6 +148,21 @@ class LocalHub(unittest.TestCase):
         self.assertEqual(child.returncode, 0)
         self.assertEqual(set(transfer.lock()["models"]), {moved, "other.yml"})
 
+    def test_missing_preview_hash_does_not_replace_a_valid_receipt(self):
+        pull(self.ticket(self.source, snapshotCommit="a"*40))
+        receipt = dict(self.args, recordMr=True, mrId="mr", revision=1,
+                       normalizedHash=digest(self.source), sourceHash=digest(self.source))
+        status(receipt)
+        missing = dict(receipt, revision=2)
+        del missing["sourceHash"]
+        with self.assertRaisesRegex(ValueError, "RECEIPT_SOURCE_HASH_REQUIRED"):
+            status(missing)
+        with self.assertRaisesRegex(ValueError, "INVALID_MR_RECEIPT"):
+            status(dict(missing, sourceHash="invalid"))
+        self.assertEqual(status(self.args)["receipt"]["revision"], 1)
+        status(dict(missing, sourceHash=receipt["sourceHash"]))
+        self.assertEqual(status(self.args)["receipt"]["revision"], 2)
+
     def test_writeback_requires_recorded_revision_and_preserves_base(self):
         pull(self.ticket(self.source, snapshotCommit="a"*40))
         edited = b"name: sale"

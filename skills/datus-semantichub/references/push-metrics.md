@@ -2,7 +2,14 @@
 
 For an update first call get_hub_mr by number or mrId, never both. Verify
 the author, local source, current revision, model identity, canUpdate and
-open or changes_requested status. Read all reviews with their cursors.
+open, changes_requested or frozen status. Read all reviews with their cursors.
+For a frozen MR, the source project was deleted. Ask the user to explicitly
+select a valid project and verify its data source association. Include the
+project ID in the new target. Never use keepProposal or inherit for recovery.
+The same file and title can be resubmitted for a fresh review. If the local
+file lacks its normalized IDs, stop and recover the reviewed copy from a
+trusted backup. Frozen snapshots cannot be downloaded. For an existing
+unbound model needing only project repair, use the Studio review page.
 Use the returned mrId and expectedRevision throughout. Recover any missing
 normalized writeback before editing again.
 
@@ -22,7 +29,7 @@ before its first merge. Preserve model and metric UIDs.
 | Existing unbound, skip | {"mode":"inherit"} | Keep definitions only |
 | Existing unavailable, defer repair | {"mode":"inherit"} | Keep the stale reference and explain restrictions |
 | Existing explicit bind, switch or reauthorize | {"mode":"bind","datasourceId":"…","configRevision":"…"} | Keep valid source project unless explicitly changed |
-| Update an MR | {"mode":"keepProposal"} | Default to the last proposed binding, even for a new model |
+| Update an unfrozen MR | {"mode":"keepProposal"} | Default to the last proposed binding, even for a new model |
 
 To withdraw a proposed binding explicitly, use inherit for existing models
 or definitionOnly for new ones. Never add IDs to inherit or keepProposal.
@@ -69,8 +76,13 @@ that exact configRevision. A binding-only MR is valid.
    require mrId and the same expectedRevision. Reuse the exact request and
    key for an uncertain retry within 24 hours. After that verify in Studio.
    On stale revision reread and compare. Never create a second proposal.
-4. Immediately call status.py with recordMr=true, modelUid, mrId, revision,
-   sourceHash and normalizedHash. Return the review URL. If requiresWriteback,
+4. Immediately call status.py with recordMr=true. Copy sourceHash from the
+   confirmed preview or the exact submission request. The submission response
+   provides modelUid, mrId, revision and normalizedHash. It omits sourceHash.
+   On RECEIPT_SOURCE_HASH_REQUIRED or INVALID_MR_RECEIPT, use get_hub_mr to
+   verify the same MR, revision and hashes. Retry only the local receipt.
+   Never substitute the hash of a subsequently edited file or resubmit the MR.
+   Return the review URL. If requiresWriteback,
    run transfer.py for download and call prepare_mr_download with mrId,
    revision and challenge. Verify sourceHash and normalizedDownload's UID
    and hash. Pass its fields to pull.py with localId, mrId, revision and
