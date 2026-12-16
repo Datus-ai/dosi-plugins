@@ -89,6 +89,44 @@ class LocalHub(unittest.TestCase):
         self.assertEqual(path.read_text(), "edited")
         self.assertEqual(original, lock.read_bytes())
 
+    def test_missing_restore_requires_confirmation_and_atomic_creation(self):
+        commit = "c" * 40
+        pull(self.ticket(self.source, snapshotCommit=commit))
+        path = safe(self.args["localPath"])
+        path.unlink()
+        self.args["userId"] = "new"
+        with self.assertRaisesRegex(ValueError, "LOCAL_CONFLICT"):
+            pull(self.ticket(self.source, snapshotCommit=commit))
+        with self.assertRaisesRegex(ValueError, "BASE_MISMATCH"):
+            pull(self.ticket(self.source, snapshotCommit="d"*40, restoreMissing=True))
+        self.assertFalse(path.exists())
+        args = self.ticket(self.source, snapshotCommit=commit, restoreMissing=True)
+        path.write_text("concurrent")
+        with self.assertRaisesRegex(ValueError, "LOCAL_CHANGED"):
+            pull(args)
+        self.assertEqual(path.read_text(), "concurrent")
+        path.unlink()
+        pull(self.ticket(self.source, snapshotCommit=commit, restoreMissing=True, expectedLocalHash=None))
+        self.assertEqual(path.read_bytes(), self.source)
+        self.assertEqual(status(self.args)["state"], "clean")
+
+    def test_cache_restoration_after_confirmed_remote_rename(self):
+        commit = "a" * 40
+        pull(self.ticket(self.source, snapshotCommit=commit))
+        lock = Path(".datus/semantichub.lock")
+        initial = lock.read_bytes()
+        self.args.update(modelPath="models/order_sales", userId="new")
+        safe(self.args["localPath"]).write_text("dirty")
+        with self.assertRaisesRegex(ValueError, "REMOTE_RENAME_UNCONFIRMED"):
+            pull(self.ticket(self.source, snapshotCommit=commit, cacheOnly=True))
+        with self.assertRaisesRegex(ValueError, "BASE_MISMATCH"):
+            pull(self.ticket(b"different", snapshotCommit=commit, cacheOnly=True, confirmRemoteRename=True))
+        pull(self.ticket(self.source, snapshotCommit=commit, cacheOnly=True, confirmRemoteRename=True))
+        self.assertTrue(status(self.args)["baseCacheAvailable"])
+        self.assertTrue(diff(self.args)["changed"])
+        self.assertEqual(initial, lock.read_bytes())
+        self.assertEqual(safe(self.args["localPath"]).read_text(), "dirty")
+
     def test_confirm_move_rereads_after_concurrent_pull(self):
         pull(self.ticket(self.source, snapshotCommit="a"*40))
         moved = "dosi/models/moved.yml"

@@ -19,8 +19,10 @@ def pull(args):
         base = models.get(name)
         check(not base or base["modelUid"] == uid, "MODEL_IDENTITY_MISMATCH")
         if args.get("cacheOnly"):
-            check(commit and base and base["baseCommit"] == commit and base["contentHash"] == target
-                  and base["modelPath"] == args["modelPath"], "BASE_MISMATCH")
+            check(commit and base and base["baseCommit"] == commit and base["contentHash"] == target,
+                  "BASE_MISMATCH")
+            check(base["modelPath"] == args["modelPath"] or args.get("confirmRemoteRename") is True,
+                  "REMOTE_RENAME_UNCONFIRMED")
             atomic(cache(args, uid + target), data)
             return dict(state="cached", localPath=name, **base)
         receipt = cache(args, "receipt:" + name)
@@ -29,7 +31,12 @@ def pull(args):
         entry = dict(modelUid=uid, modelPath=args["modelPath"], contentHash=target, baseCommit=commit)
         recovering = journal.exists() and json.loads(journal.read_text()) == entry and target == expected
         confirmed = rec.get("modelUid") == uid and rec.get("normalizedHash") == target
-        if commit:
+        if args.get("restoreMissing") is True:
+            check(commit and base and expected is None, "LOCAL_CONFLICT")
+            check(base["baseCommit"] == commit and base["contentHash"] == target, "BASE_MISMATCH")
+            check(base["modelPath"] == args["modelPath"] or args.get("confirmRemoteRename") is True,
+                  "REMOTE_RENAME_UNCONFIRMED")
+        elif commit:
             check(recovering or (confirmed and target == expected) or
                   (expected == base["contentHash"] if base else expected is None), "LOCAL_CONFLICT")
         else:

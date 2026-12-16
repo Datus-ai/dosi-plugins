@@ -83,5 +83,9 @@ download challenge and omit expectedHeadCommit for a historical snapshot.
 Verify modelUid, snapshotCommit and contentHash against the lock. Pass the
 download fields to pull.py with `cacheOnly=true`, then rerun diff.py.
 This restores private bytes without overwriting edits or advancing the lock.
+If the old modelPath no longer resolves, use search_metrics and get_metric
+to discover the current path. Confirm the rename with the user and verify
+the same modelUid, baseCommit and contentHash before using the new path
+with `confirmRemoteRename=true`. Cache recovery leaves the old lock intact.
 If the historical version is inaccessible, stop and report it. Never
 substitute HEAD or reset the working file to reconstruct a baseline.

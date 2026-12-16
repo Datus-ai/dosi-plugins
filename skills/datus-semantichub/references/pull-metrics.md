@@ -30,6 +30,15 @@ Never pull archived models or tombstones.
    to dosi-query. Do not call IDE Pull, create a project or download a
    connection. Local and Studio databases can differ.
 
+## Restore a Missing Tracked File
+
+If status.py returns `missing` with a base, ask the user to confirm restoring
+the tracked YAML at its original localPath. Download the exact locked commit
+as described below. Use `restoreMissing=true` with pull.py instead of
+`cacheOnly`, and set expectedLocalHash to null. The file must remain absent
+until atomic creation. Stop on a concurrent edit or lock change. Once the
+baseline is restored, use the ordinary Pull flow for any newer revision.
+
 ## Restore a Shared Baseline
 
 When status.py reports a tracked base with `baseCacheAvailable=false` or
@@ -39,5 +48,9 @@ download challenge and omit expectedHeadCommit for a historical snapshot.
 Verify modelUid, snapshotCommit and contentHash against the lock. Pass the
 download fields to pull.py with `cacheOnly=true`, then rerun diff.py.
 This restores private bytes without overwriting edits or advancing the lock.
+If the old modelPath no longer resolves, use search_metrics and get_metric
+to discover the current path. Confirm the rename with the user and verify
+the same modelUid, baseCommit and contentHash before using the new path
+with `confirmRemoteRename=true`. Cache recovery leaves the old lock intact.
 If the historical version is inaccessible, stop and report it. Never
 substitute HEAD or reset the working file to reconstruct a baseline.
