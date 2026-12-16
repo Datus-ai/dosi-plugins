@@ -120,3 +120,30 @@ In the user's language:
 ✓ Dosi installed (<version>, runs locally).
   Just ask me a data question, e.g. "revenue by channel last month"; I'll walk you through connecting a database when it's needed.
 ```
+
+## Optional Datus Studio connection
+
+Keep the existing dosi stdio service. Check the host's MCP list first.
+Only add a missing datus connection when the user requests Semantic Hub.
+Never overwrite a connection or register both plugin and CLI duplicates.
+Local use stays offline. For the official web service use only the public URL.
+
+```sh
+# Codex
+codex mcp add datus --url https://studio.datus.ai/mcp
+codex mcp login datus
+# Claude Code
+claude mcp add --transport http datus https://studio.datus.ai/mcp
+claude mcp login datus
+```
+
+Skip login if already authorized. Let the host discover scopes. Reconnect
+an account-only grant for Hub use. For a private installation, an administrator
+runs the following from the trusted installation and configures the same HTTPS
+origin plus /mcp in the host, before opening any repository.
+
+```sh
+python3 skills/datus-semantichub/scripts/transfer.py --config datus_host=https://studio.example.org
+```
+
+The scripts never perform OAuth or read host credentials.

@@ -239,3 +239,7 @@ query results and connection settings are never uploaded.
 ## License
 
 Elastic License 2.0.
+
+## Semantic Hub
+
+Use [datus-semantichub](skills/datus-semantichub/SKILL.md) for governed definitions, model downloads and reviewable proposals. [Connect Studio](agent-install.md#optional-datus-studio-connection) only for remote collaboration.

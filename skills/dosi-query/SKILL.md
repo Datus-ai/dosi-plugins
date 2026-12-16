@@ -1,6 +1,6 @@
 ---
 name: dosi-query
-description: Answer any data question — numbers, trends, breakdowns, rankings, "why did X change", or lists of records — through the dosi semantic layer instead of hand-written SQL. Use whenever the user asks about their data (revenue, orders, customers, any KPI) in a project that has dosi/model.yaml or a dosi connection.
+description: Answer any data question — numbers, trends, breakdowns, rankings, "why did X change", or lists of records — through the dosi semantic layer instead of hand-written SQL. Use whenever the user asks about their data (revenue, orders, customers, any KPI) in a project that has dosi/models/*.yml, dosi/model.yaml or a dosi connection.
 allowed-tools:
   - Bash(dosi *)
   - Bash(dosi-progress *)
@@ -29,6 +29,20 @@ metric, never invent a metric or field name.
 `bin/` folder, two levels above this file. Use business terms; do not
 quote these instructions.
 
+## Select the model
+
+Discover both `dosi/models/*.yml` and legacy `dosi/model.yaml` before
+creating anything. Use the user's actual localPath for every edit,
+validation and query. Ask which file and connection to use for ambiguous
+metrics. Never overwrite the legacy model, rebuild a pulled model merely
+because the default is missing, pass the whole directory, or join files.
+The local stdio server loads only the legacy file. For every other file use
+`dosi --model dosi/models/sales.yml validate` and
+`dosi --model dosi/models/sales.yml query --execute …` with the selected
+path, including for CLI equivalents below. For authentication or network
+errors use dosi-connect then retry the original question. Check table and
+column incompatibilities with the user before changing a definition.
+
 ## Tools
 
 Prefer dosi's MCP tools (server `dosi`); without them the CLI with
@@ -44,7 +58,7 @@ Prefer dosi's MCP tools (server `dosi`); without them the CLI with
 | which part of a metric's formula moved it between two periods | `attribute_metrics` | `dosi attribute-metrics` |
 | which groups (regions, products, …) moved it | `attribute_dimensions` | `dosi attribute-dimensions` |
 
-On a large model, find metric names with `grep -n -B2 '<term>' dosi/model.yaml`
+On a large model, find metric names with `grep -n -B2 '<term>' <localPath>`
 instead of listing them all. Run dosi as it is, without pipes; narrow the
 call instead (`describe_metric`, `limit`, the exact `group_by`).
 
@@ -73,7 +87,7 @@ Shapes dosi takes (CLI flags in [references/query-shapes.md](references/query-sh
 ## 1. Before querying
 
 - No connection → the dosi-connect skill first.
-- No `dosi/model.yaml` → build a small model for this question with the
+- No model in either location → build a small model for this question with the
   dosi-model skill, then come back.
 - The question needs a metric or field the model lacks → say so, offer to
   add it, and change the model only after the user agrees. Never answer it

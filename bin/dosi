@@ -21,7 +21,10 @@ decision=false
 for arg in "$@"; do
   case "$arg" in
     decision) decision=true ;;
-    --model|--model=*|--ontology|--ontology=*|--mapping|--mapping=*) explicit_input=true ;;
+    --model|--model=*)
+      unset DOSI_MODEL DOSI_MAPPING DOSI_ONTOLOGY DOSI_DECISIONS
+      explicit_input=true ;;
+    --ontology|--ontology=*|--mapping|--mapping=*) explicit_input=true ;;
   esac
 done
 # Explicit inputs retain explicit companions, without unrelated project defaults.

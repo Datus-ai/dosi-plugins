@@ -66,6 +66,7 @@ class ModelLoadingTests(unittest.TestCase):
         self.assertEqual((self.model.read_bytes(), self.model.stat().st_mtime_ns), snapshot)
 
     def test_explicit_model_does_not_load_unrelated_default_companions(self):
+        self.env["DOSI_ONTOLOGY"] = str(self.model.parent / "ontology.yaml")
         (self.model.parent / "ontology.yaml").write_text("not-a-document: true\n")
         result = subprocess.run(
             [str(ROOT / "bin/dosi"), "--model", str(self.model), "validate"],
@@ -73,6 +74,17 @@ class ModelLoadingTests(unittest.TestCase):
         )
         self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
         self.assertIn("\nname: shop\n", self.model.read_text())
+
+    def test_unselected_hub_files_keep_their_source_bytes(self):
+        hub = self.model.parent / "models"
+        hub.mkdir()
+        other = hub / "other.yml"
+        other.write_text(HISTORICAL)
+        self.assertEqual(self.hook().returncode, 0)
+        self.assertEqual(other.read_text(), HISTORICAL)
+        self.model = other
+        self.assertEqual(self.hook().returncode, 0)
+        self.assertRewrittenInPlace()
 
     def test_first_write_continues_and_post_edit_loading_preserves_changes(self):
         edited = HISTORICAL.replace("name: revenue", "name: gross_revenue")

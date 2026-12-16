@@ -208,3 +208,7 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 ## 许可证
 
 Elastic License 2.0。
+
+## Semantic Hub
+
+使用 [datus-semantichub](skills/datus-semantichub/SKILL.md) 查口径、拉取模型和提交审核。仅在远程协作时需要[连接 Studio](agent-install.md#optional-datus-studio-connection)。
