@@ -58,9 +58,11 @@ that exact configRevision. A binding-only MR is valid.
    selected YAML. Identify any omitted scope details. Never infer physical
    table schemas from a data source listing.
    Distinguish file validity, submission and merge gates. Stop on canSubmit
-   false, missing writeback rights, incomplete preview or monitor history.
-   Never clear observations. Ask for separate switch confirmation and
-   explicit confirmation to create or update the displayed MR.
+   false, missing writeback rights, an incomplete preview or conflicts.
+   When switching sources, explain that existing monitors, observations
+   and alerts stay with the metric UID. Never clear observations. Ask for
+   separate switch confirmation and explicit confirmation to create or
+   update the displayed MR.
 3. Recompute status.py after approval. Stop and re-preview any change.
    Use create_hub_mr or update_hub_mr with previewId, identical sourceHash
    and a fresh random idempotencyKey (32 hex characters). Updates also
