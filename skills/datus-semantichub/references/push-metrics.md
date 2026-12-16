@@ -1,0 +1,75 @@
+# Submit a local model
+
+For an update first call get_hub_mr by number or mrId, never both. Verify
+the author, local source, current revision, model identity, canUpdate and
+open or changes_requested status. Read all reviews with their cursors.
+Use the returned mrId and expectedRevision throughout. Recover any missing
+normalized writeback before editing again.
+
+Run status.py and diff.py (summaryOnly defaults to true, optional maxBytes
+for a bounded excerpt). Existing models require their exact lock base.
+Check list_model_versions using the stored modelPath and compare modelUid,
+head and binding. Restore missing baselines first. On an upstream change,
+compare all three versions and explicitly confirm resynchronization. Use
+base null only for an explicitly new independent model, including updates
+before its first merge. Preserve model and metric UIDs.
+
+| Intent | target | Effect |
+|---|---|---|
+| New with chosen cloud source | {"mode":"bind","datasourceId":"…","configRevision":"…"} | Optional projectId |
+| New without a source | {"mode":"definitionOnly"} | Optional projectId, no default database |
+| Existing bound, ordinary edits or added metrics | {"mode":"inherit"} | Keep production binding and project |
+| Existing unbound, skip | {"mode":"inherit"} | Keep definitions only |
+| Existing unavailable, defer repair | {"mode":"inherit"} | Keep the stale reference and explain restrictions |
+| Existing explicit bind, switch or reauthorize | {"mode":"bind","datasourceId":"…","configRevision":"…"} | Keep valid source project unless explicitly changed |
+| Update an MR | {"mode":"keepProposal"} | Default to the last proposed binding, even for a new model |
+
+To withdraw a proposed binding explicitly, use inherit for existing models
+or definitionOnly for new ones. Never add IDs to inherit or keepProposal.
+Never silently downgrade a failed bind. Stop on a revoked permission,
+changed configuration or incompatible source. Repair a deleted project
+in Studio or explicitly choose a valid replacement.
+
+For new, unbound or unavailable models explain the choice, for example
+“Binding enables Studio previews and monitoring for all 13 metrics. Choose
+Sales / production (MySQL), Test / production (MySQL), or skip for now.
+Your local development connection stays unchanged.” Skipping still allows
+definitions, history, lineage, Pull and review. Alert attribution also
+requires a valid project. Do not prompt again for a normal bound edit.
+Use list_workspaces and list_projects only for an explicit project.
+Page list_datasources, show workspace, name and type, adding IDs for ties.
+Never auto-select even a sole candidate. Verify the selected ID with
+get_datasource including projectId if specified. Require canBind and use
+that exact configRevision. A binding-only MR is valid.
+
+1. Run transfer.py with direction upload and sourceHash. Send challenge,
+   target, base, sourceHash and sizeBytes to prepare_model_upload, adding
+   mrId and expectedRevision on update. Run push.py with localId,
+   transferId, uploadId, sourceHash and sizeBytes. It stages one file only.
+   For lost replies check validate_semantic_model with the same uploadId.
+   Retry pending briefly. After expiry prepare again if still incomplete.
+2. Require ready and validate_semantic_model.valid. Fix errors, explain
+   warnings. Call preview_hub_push with uploadId, title, optional description
+   and expectedRevision for updates. Omit description to retain it, null
+   clears it. Show online and previous proposal differences, withdrawals,
+   source project, before/after binding, dataset scope, metric changes,
+   query audience, grants, policies, monitor impact, checks and conflicts.
+   Distinguish file validity, submission and merge gates. Stop on canSubmit
+   false, missing writeback rights, incomplete preview or monitor history.
+   Never clear observations. Ask for separate switch confirmation and
+   explicit confirmation to create or update the displayed MR.
+3. Recompute status.py after approval. Stop and re-preview any change.
+   Use create_hub_mr or update_hub_mr with previewId, identical sourceHash
+   and a fresh random idempotencyKey (32 hex characters). Updates also
+   require mrId and the same expectedRevision. Reuse the exact request and
+   key for an uncertain retry within 24 hours. After that verify in Studio.
+   On stale revision reread and compare. Never create a second proposal.
+4. Immediately call status.py with recordMr=true, modelUid, mrId, revision,
+   sourceHash and normalizedHash. Return the review URL. If requiresWriteback,
+   run transfer.py for download and call prepare_mr_download with mrId,
+   revision and challenge. Verify sourceHash and normalizedDownload's UID
+   and hash. Pass its fields to pull.py with localId, mrId, revision and
+   expectedLocalHash equal to sourceHash, omitting snapshotCommit. On
+   failure recover only this MR and revision with a new proof. If the revision
+   changed reread and compare before proceeding. Never claim UIDs by name.
+   Keep the merged baseline unchanged until the next post-merge Pull.

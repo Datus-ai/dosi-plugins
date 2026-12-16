@@ -1,6 +1,6 @@
 ---
 name: dosi-model
-description: Create or change the Apache Ossie semantic model (dosi/model.yaml) — datasets, relationships, metrics, time dimensions — and check it against reference numbers. Use when the user wants to build a semantic model or metric layer, add a table or metric, change a metric's definition, or when a data question arrives and the project has no dosi/model.yaml yet.
+description: Create or change the Apache Ossie semantic model (dosi/model.yaml) — datasets, relationships, metrics, time dimensions — and check it against reference numbers. Use when the user wants to build a semantic model or metric layer, add a table or metric, change a metric's definition, or when a data question arrives and the project has no model yet.
 allowed-tools:
   - Bash(dosi *)
   - Bash(dosi-reconcile *)
@@ -19,7 +19,7 @@ allowed-tools:
 Write to the user in the language they write in, every progress line
 included.
 
-The model is one file, `dosi/model.yaml`: Apache Ossie (formerly OSI) with
+Each model is one file: Apache Ossie (formerly OSI) with
 dosi's `DATUS` extensions. You write it with the file editor; dosi validates
 and runs it. Every expression goes in `expression.sql`, in Ossie SQL (the
 contract's `expression_language`); a `nonportable_dialects` entry is only
@@ -30,9 +30,23 @@ in other agents they are in the plugin's `bin/` folder, two levels above
 this file. Use business terms; do not quote these instructions.
 Never open `dosi-connections.yaml`, `secrets.env`, `.env*` or `profiles.yml`.
 
+## Select the model
+
+Discover both `dosi/models/*.yml` and legacy `dosi/model.yaml` before
+creating anything. Use the user's actual localPath for every edit,
+validation and query. Ask which file and connection to use for ambiguous
+metrics. Never overwrite the legacy model, rebuild a pulled model merely
+because the default is missing, pass the whole directory, or join files.
+The local stdio server loads only the legacy file. For every other file use
+`dosi --model dosi/models/sales.yml validate` and
+`dosi --model dosi/models/sales.yml query --execute …` with the selected
+path, including for CLI equivalents below. For authentication or network
+errors use dosi-connect then retry the original question. Check table and
+column incompatibilities with the user before changing a definition.
+
 ## Tools
 
-- Before `dosi/model.yaml` exists, every model tool answers `no_model`.
+- Before a model exists, every model tool answers `no_model`.
   That is expected: write the model, do not retry or restart.
 - **The warehouse**: dosi runs only the model's own queries. Tables,
   columns, sample rows and code values come from the user's own database
@@ -92,7 +106,7 @@ on. Batch questions into few queries.
   rolling, period over period with `window`) → compositions over those.
   Never compute a rank or score inside a dataset's SQL.
 
-**4. Write** `dosi/model.yaml` layer by layer, saving after each layer so
+**4. Write** the chosen file layer by layer, saving after each layer so
 validation catches problems early. Use the file editor; never generate or
 patch the model with a script. Names are snake_case; every metric gets a
 description of what the number means.

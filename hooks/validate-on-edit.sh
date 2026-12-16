@@ -31,6 +31,10 @@ else
   esac
 fi
 
+# model-state validates independent files one at a time.
+case "$file" in
+  "$proj"/dosi/models/*.yml|dosi/models/*.yml) exit 0 ;;
+esac
 model="$proj/dosi/model.yaml"
 onto="$proj/dosi/ontology.yaml"
 mapping="$proj/dosi/mapping.yaml"

@@ -22,7 +22,10 @@ PROTECTED = {"profiles.yml", "dosi-connections.yaml", "secrets.env", ".env"}
 
 def targets(payload, project):
     model_dir = project / "dosi"
+    # Only load independent Hub snapshots when explicitly selected. A scan
+    # during transfer could otherwise rewrite another file and its digest.
     paths = {p.resolve() for p in model_dir.rglob("*") if p.is_file() and p.suffix.lower() in SUFFIXES
+             and p.parent != model_dir / "models"
              and p.name not in PROTECTED and "build" not in p.relative_to(model_dir).parts}
     explicit = os.environ.get("DOSI_MODEL")
     if explicit:
@@ -47,7 +50,14 @@ def targets(payload, project):
         path = (project / file).resolve()
         if path.is_relative_to(model_dir.resolve()):
             paths.add(path)
-    return sorted(p for p in paths if p.is_file() and p.suffix.lower() in SUFFIXES and p.name not in PROTECTED)
+    selected = args.get("file_path") or args.get("path")
+    if selected and (project / selected).parent.resolve() == model_dir / "models":
+        paths = {(project / selected).resolve()}
+    return sorted(
+        p for p in paths if p.is_relative_to(project) and p.is_file()
+        and p.suffix.lower() in SUFFIXES and p.name not in PROTECTED
+        and not p.name.startswith(".env")
+    )
 
 
 def signature(path):

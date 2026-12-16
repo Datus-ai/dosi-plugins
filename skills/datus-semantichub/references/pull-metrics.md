@@ -1,0 +1,31 @@
+# Pull models
+
+Use search_metrics then get_metric, or list_model_versions for a known model.
+Deduplicate by confirmed modelPath and check modelUid. Require full-file
+permission and hub.export. Prefer verified and certified heads. Unverified
+and deprecated models are for explicitly requested repair with edit rights.
+Never pull archived models or tombstones.
+
+1. Choose dosi/models/<model_name>.yml for each new file, even for one file.
+   Use a safe basename from the authorized model. Ask for a safe relative
+   YAML name on collision or invalid names. Use status.py with modelUid,
+   upstreamCommit and upstreamHash. Follow tracked_elsewhere to the existing
+   path. For confirmed moves, move the unchanged original first, then use
+   confirmMove=true. Do not duplicate models, relocate them for a database
+   change or claim untracked files, including dosi/model.yaml.
+2. Run transfer.py with direction download. Pass only challenge, modelPath,
+   commit and expectedHeadCommit to prepare_model_download. Both commits
+   equal the observed head unless the user chose a specific historical
+   commit, when expectedHeadCommit is omitted. Verify modelUid, name, count,
+   status, snapshotCommit and digest. Explain the entire file's scope and
+   path and confirm. Cancel with transfer.py using localId and cancel=true.
+3. Run pull.py with localId, transferId, modelUid, modelPath, contentHash,
+   sizeBytes and snapshotCommit. Supply expectedLocalHash for tracked files.
+   The script checks the authenticated response UID and bytes before install.
+   On conflict preserve all files, run diff.py and compare local changes,
+   base and new version. If the file landed but the lock update failed,
+   repeat the same download with a fresh proof. Only successful merged
+   downloads advance .datus/semantichub.lock.
+4. Return the actual localPath and status. For numbers hand that exact file
+   to dosi-query. Do not call IDE Pull, create a project or download a
+   connection. Local and Studio databases can differ.

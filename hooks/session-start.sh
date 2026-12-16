@@ -93,6 +93,13 @@ else
   next="Data questions go through the dosi-query skill."
 fi
 
+for candidate in "$proj"/dosi/models/*.yml; do
+  [ -f "$candidate" ] || continue
+  where="independent models in dosi/models/*.yml"
+  next="Select one model before using dosi-query. Use dosi --model <file> for independent models. The stdio server uses dosi/model.yaml."
+  break
+done
+
 ctx="[dosi] Stage $stage · $where · found: ${found:-no connection config or local data files}
 [dosi] Next: $next
 [dosi] Rules: answer data questions with dosi's tools (MCP server dosi: run_query, select, describe_metric, ...; without it the CLI: dosi query/select/show), never with hand-written SQL over tables the model covers. Look at the warehouse only with the user's own client, never with a password on the command line. Never open profiles.yml, .env, dosi-connections.yaml or secrets.env, nor offer to: list connections with list_connections, and for a change tell the user which line to edit. Report errors as what happened / why / next step.
