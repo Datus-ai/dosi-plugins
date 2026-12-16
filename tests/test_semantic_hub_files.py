@@ -1,4 +1,6 @@
+import io
 import json
+import ssl
 import os
 from pathlib import Path
 import sys
@@ -182,6 +184,30 @@ class LocalHub(unittest.TestCase):
         path.write_text("other")
         with self.assertRaises(ValueError):
             push(args)
+
+    def test_host_access_errors_are_actionable_and_redacted(self):
+        for error, expected in [
+            (PermissionError("private path"), "LOCAL_ACCESS_DENIED"),
+            (RuntimeError("sensitive details"), "OPERATION_FAILED"),
+        ]:
+            output = io.StringIO()
+            with patch("sys.stdin", io.StringIO("{}")), patch("sys.stdout", output), self.assertRaises(SystemExit):
+                transfer.run(Mock(side_effect=error))
+            self.assertEqual(json.loads(output.getvalue()), {"error": expected})
+
+    def test_network_errors_are_distinct_and_consume_the_proof(self):
+        for error, expected in [
+            (PermissionError("blocked socket"), "NETWORK_ACCESS_DENIED"),
+            (ssl.SSLCertVerificationError("private hostname"), "TLS_CERTIFICATE_UNTRUSTED"),
+            (TimeoutError("private endpoint"), "TRANSFER_UNAVAILABLE"),
+        ]:
+            self.conn.request.side_effect = error
+            args = self.ticket(self.source, snapshotCommit="a"*40)
+            with self.assertRaisesRegex(ValueError, "^" + expected + "$"):
+                pull(args)
+            with self.assertRaisesRegex(ValueError, "TRANSFER_EXPIRED"):
+                pull(args)
+            self.assertFalse(safe(args["localPath"]).exists())
 
     def test_no_redirect_expiry_or_wrong_uid(self):
         args = self.ticket(self.source, snapshotCommit="a"*40)

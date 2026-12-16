@@ -39,3 +39,24 @@ not log the proof, inspect private caches or upload the lock or connections.
 Confirm the exact scope and destination before writing files. Always wait
 for separate explicit approval of the displayed proposal before creating
 or updating an MR. Only Studio reviewers can approve, waive or merge.
+
+## Host access and recovery
+
+A successful MCP login covers only host tool calls. The plugin also needs
+access to the selected repository and its private sync cache, plus HTTPS
+to the configured Studio origin for file transfers. Local Dosi queries
+need separate access to the selected database. A host may ask before each
+write tool. If the host cancels a call because interactive approval is
+unavailable, stop and request an interactive session. Keep the business
+confirmation and Studio review steps even if the host allows a tool.
+
+| Script error | Recovery |
+| --- | --- |
+| `LOCAL_ACCESS_DENIED` | Check access to the selected file, repository `.datus/` and private `~/.datus-semantic-hub/` cache. Request only the missing access. |
+| `NETWORK_ACCESS_DENIED` | Ask the host to permit HTTPS to the configured Studio origin. Changing OAuth scopes cannot fix a blocked socket. |
+| `TLS_CERTIFICATE_UNTRUSTED` | Ask the installer to verify the endpoint and configure the trusted CA for Python. Keep TLS verification enabled. |
+| `TRANSFER_UNAVAILABLE` | Check connectivity. An interrupted upload may have reached Studio. Check the original upload ID before trying again. |
+
+A transfer attempt consumes the local proof. For another transfer prepare
+a fresh proof and ticket. If a submission response was lost, follow the
+idempotent recovery steps in [Push models](references/push-metrics.md).

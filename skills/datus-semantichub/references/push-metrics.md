@@ -54,6 +54,9 @@ that exact configRevision. A binding-only MR is valid.
    clears it. Show online and previous proposal differences, withdrawals,
    source project, before/after binding, dataset scope, metric changes,
    query audience, grants, policies, monitor impact, checks and conflicts.
+   Cross-check the proposed dataset names and field counts against the
+   selected YAML. Identify any omitted scope details. Never infer physical
+   table schemas from a data source listing.
    Distinguish file validity, submission and merge gates. Stop on canSubmit
    false, missing writeback rights, incomplete preview or monitor history.
    Never clear observations. Ask for separate switch confirmation and

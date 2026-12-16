@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import re
 import secrets
+import ssl
 import stat
 import sys
 import tempfile
@@ -183,8 +184,10 @@ def request(args, direction, data=None):
     check(direction != "upload" or digest(data) == record["current"], "LOCAL_CHANGED")
     token = args["transferId"]
     check(re.fullmatch("[A-Za-z0-9_-]{1,128}", token), "INVALID_TRANSFER")
-    conn = http.client.HTTPSConnection(urlsplit(origin()).netloc, timeout=45)
+    endpoint = urlsplit(origin()).netloc
+    conn = None
     try:
+        conn = http.client.HTTPSConnection(endpoint, timeout=45)
         conn.request("PUT" if data else "POST", f"/transfers/{token}/{direction}", data,
                      {"X-Datus-Transfer-Proof": record["verifier"], "Content-Type": "application/octet-stream"})
         res = conn.getresponse()
@@ -197,8 +200,15 @@ def request(args, direction, data=None):
         if direction == "download":
             check(res.getheader("X-Datus-Model-Uid") == args["modelUid"], "MODEL_IDENTITY_MISMATCH")
         return body, record["current"]
+    except ssl.SSLCertVerificationError:
+        raise ValueError("TLS_CERTIFICATE_UNTRUSTED") from None
+    except PermissionError:
+        raise ValueError("NETWORK_ACCESS_DENIED") from None
+    except (OSError, http.client.HTTPException):
+        raise ValueError("TRANSFER_UNAVAILABLE") from None
     finally:
-        conn.close()
+        if conn is not None:
+            conn.close()
 
 
 def run(handler):
@@ -207,8 +217,14 @@ def run(handler):
         check(not set(args).intersection({"url", "host", "verifier", "token", "datus_host"}), "UNTRUSTED_INPUT")
         print(json.dumps(handler(args), ensure_ascii=False))
     except Exception as error:
-        code = str(error)
-        print(json.dumps({"error": code if re.fullmatch("[A-Z_]{3,50}", code) else "OPERATION_FAILED"}))
+        # Never return exception messages containing host paths, URLs or proofs.
+        if isinstance(error, PermissionError):
+            code = "LOCAL_ACCESS_DENIED"
+        elif isinstance(error, ValueError) and re.fullmatch("[A-Z_]{3,50}", str(error)):
+            code = str(error)
+        else:
+            code = "OPERATION_FAILED"
+        print(json.dumps({"error": code}))
         sys.exit(1)
 
 
