@@ -1,5 +1,6 @@
 """Compare the working copy to the last merged snapshot, or record an MR receipt."""
 import json
+import re
 from transfer import cache, check, digest, locked_models, read, run, save, safe
 
 
@@ -25,6 +26,12 @@ def inspect_local(args, models):
     check(not uid or not entry or uid == entry["modelUid"], "MODEL_IDENTITY_MISMATCH")
     receipt = cache(args, "receipt:" + name)
     if args.get("recordMr"):
+        check(args.get("sourceHash"), "RECEIPT_SOURCE_HASH_REQUIRED")
+        revision = args.get("revision")
+        check(isinstance(uid, str) and uid and isinstance(args.get("mrId"), str) and args["mrId"]
+              and type(revision) is int and revision > 0
+              and all(isinstance(args.get(key), str) and re.fullmatch(r"sha256:[0-9a-f]{64}", args[key])
+                      for key in ("sourceHash", "normalizedHash")), "INVALID_MR_RECEIPT")
         record = {key: args[key] for key in ("modelUid", "mrId", "revision", "sourceHash", "normalizedHash")}
         save(receipt, record)
     previous = json.loads(receipt.read_text()) if receipt.exists() else None
