@@ -56,7 +56,24 @@ semantic_model:
   assert.match(current, /^name: shop$/m)
   assert.match(current, /^description: First edit$/m)
   assert.equal(readFileSync(join(projects[0], 'dosi/model.yaml'), 'utf8').includes('First edit'), false)
-  console.log('DSH: first-write continuation, post-edit migration, and per-session paths passed')
+
+  // A patch (its text in `input`) that breaks the model gets the problem
+  // back; a call that changes nothing under dosi/ gets nothing.
+  const model = join(projects[1], 'dosi/model.yaml')
+  const patched = await execute({
+    name: 'apply_patch',
+    arguments: { input: '*** Begin Patch\n*** Update File: dosi/model.yaml\n@@\n+bogus_root_key: 1\n*** End Patch' },
+    agent: { cwd: projects[1] },
+  }, async () => {
+    writeFileSync(model, `${readFileSync(model, 'utf8')}bogus_root_key: 1\n`)
+    return { content: [{ type: 'text', text: 'patched' }] }
+  })
+  assert.equal(patched.content.length, 2)
+  assert.match(patched.content[1].text, /bogus_root_key/)
+  const listed = await execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: projects[1] } },
+    async () => ({ content: [{ type: 'text', text: 'dosi' }] }))
+  assert.deepEqual(listed.content, [{ type: 'text', text: 'dosi' }])
+  console.log('DSH: first-write continuation, post-edit migration, per-session paths and patch validation passed')
 } finally {
   process.env.PATH = originalPath
   rmSync(root, { recursive: true, force: true })

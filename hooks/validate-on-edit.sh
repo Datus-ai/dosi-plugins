@@ -1,40 +1,27 @@
 #!/bin/sh
-# PostToolUse (Write | Edit | MultiEdit | Bash): every change to dosi/*.yaml
-# and dosi/decisions/*.decision is validated at once — whether the editor tool wrote it or a Bash command
-# did (sed -i, a heredoc, a script). Problems go back to Claude (exit 2) to
-# fix silently; the user hears about it only if repair keeps failing.
+# PostToolUse (Claude Code: Write | Edit | MultiEdit | Bash; Codex: Bash |
+# apply_patch; DeepSeek Harness: dsh/index.mjs after a writing tool): a change
+# to a YAML/JSON file or a decision under dosi/ (outside dosi/build/) is
+# validated at once, whichever tool made it — the file editor, a patch,
+# sed -i, a heredoc, a script or a dosi command. What changed is told by the
+# files' contents (model-state.py --after), not guessed from the tool's
+# arguments, so a call that left dosi/ alone validates nothing. Independent
+# models (dosi/models/) are loaded one at a time, and only when the call names
+# them. Problems go back to the agent (exit 2) to fix silently; the user hears
+# about it only if repair keeps failing.
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export DOSI_LIB_ROOT
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
 payload=$(cat)
-printf '%s' "$payload" | python3 "$DOSI_LIB_ROOT/hooks/model-state.py" --after || exit $?
-tool=$(printf '%s' "$payload" | json_get tool_name)
-proj=$(dosi_project)
-if [ "$tool" = apply_patch ]; then
-  # Codex: the patch text names the files it touched.
-  printf '%s' "$payload" | json_get command | grep -Eq '^\*\*\* (Add|Update) File: .*dosi/[^[:space:]]*\.(ya?ml|decision)' || exit 0
-  file="dosi/(patch)"
-elif [ "$tool" = Bash ]; then
-  cmd=$(printf '%s' "$payload" | json_get command)
-  # Only commands that can have written such a file: one naming it
-  # together with something that writes.
-  printf '%s' "$cmd" | grep -Eq 'dosi/[^[:space:]"'"'"']*\.(ya?ml|decision)' || exit 0
-  printf '%s' "$cmd" | grep -Eq '(^|[^0-9])>|sed[[:space:]]+(-[a-zA-Z]*i|--in-place)|\btee\b|\bmv\b|\bcp\b|python|perl|ruby|node|yq' || exit 0
-  file="dosi/(bash)"
-else
-  file=$(printf '%s' "$payload" | json_get file_path)
-  case "$file" in
-    "$proj"/dosi/*.yaml|"$proj"/dosi/*.yml|dosi/*.yaml|dosi/*.yml) ;;
-    "$proj"/dosi/*.decision|dosi/*.decision) ;;
-    *) exit 0 ;;
-  esac
-fi
+# Each changed file on its own: a file that does not load stops here.
+changed=$(printf '%s' "$payload" | python3 "$DOSI_LIB_ROOT/hooks/model-state.py" --after) || exit $?
+[ -n "$changed" ] || exit 0
+file=$(printf '%s\n' "$changed" | paste -sd ' ' -)
 
-# model-state validates independent files one at a time.
-case "$file" in
-  "$proj"/dosi/models/*.yml|dosi/models/*.yml) exit 0 ;;
-esac
+# Then the documents together: the ontology, mapping and decisions
+# against the model.
+proj=$(dosi_project)
 model="$proj/dosi/model.yaml"
 onto="$proj/dosi/ontology.yaml"
 mapping="$proj/dosi/mapping.yaml"

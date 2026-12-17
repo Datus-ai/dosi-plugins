@@ -2,9 +2,11 @@
 // module wires the same plugin through DSH's own seams:
 //   * the skills, registered from skills/*/SKILL.md (ctx.skills);
 //   * the plugin's commands on PATH, and a data dir for the dosi it installs;
-//   * the two hooks that matter outside Claude Code, run on DSH's tool calls
-//     (tools/execute): the config-read guard before a call, and validation
-//     after a write to dosi/*.yaml.
+//   * the hooks that matter outside Claude Code, run on DSH's tool calls
+//     (tools/execute): the config-read guard and model loading before a call,
+//     and validation after a call that changed a YAML/JSON file under dosi/
+//     (write, edit, str_replace_editor, apply_patch or bash; run_code's
+//     sub-calls come through here one by one).
 // No MCP server: DSH starts one per process with one fixed cwd, while
 // dosi-server serves one project's model. The skills fall back to the CLI,
 // which runs in each session's own workspace.
@@ -19,12 +21,24 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const name = 'dosi'
 export const inject = ['tools', 'skills', 'workingDirectory']
 
-// The hooks match Claude Code's tool names and argument keys.
+// The hooks match Claude Code's tool names and argument keys; a patch keeps
+// its name and carries its text in `command`, as Codex sends it.
 const CLAUDE_TOOLS = {
   bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit',
-  str_replace_editor: 'Edit', grep: 'Grep', glob: 'Glob',
+  str_replace_editor: 'Edit', grep: 'Grep', glob: 'Glob', apply_patch: 'apply_patch',
 }
-const WRITES = new Set(['Bash', 'Write', 'Edit'])
+// The tools that can change a file; after one, validate-on-edit checks the
+// YAML/JSON files under dosi/ that changed (and nothing when none did).
+const WRITES = new Set(['Bash', 'Write', 'Edit', 'apply_patch'])
+
+/** The hook payload's tool_input for one DSH call. */
+function hookInput(tool, args) {
+  if (tool === 'apply_patch') return { command: typeof args.input === 'string' ? args.input : '' }
+  if (args.file_path === undefined && typeof args.path === 'string' && tool !== 'Grep' && tool !== 'Glob') {
+    return { ...args, file_path: args.path }
+  }
+  return args
+}
 
 /** `name` and `description` from a SKILL.md's frontmatter, and its body. */
 export function parseSkill(text) {
@@ -85,10 +99,7 @@ export function apply(ctx) {
     if (!tool) return next()
     const args = exec.arguments ?? {}
     const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent) : process.cwd()
-    const input = args.file_path === undefined && typeof args.path === 'string' && tool !== 'Grep' && tool !== 'Glob'
-      ? { ...args, file_path: args.path }
-      : args
-    const payload = { tool_name: tool, tool_input: input, cwd }
+    const payload = { tool_name: tool, tool_input: hookInput(tool, args), cwd }
     const denied = runHook('guard-config-read.sh', payload, cwd)
     if (denied) return blocked(denied)
     const loadError = runHook('load-before-use.sh', payload, cwd)
