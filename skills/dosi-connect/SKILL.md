@@ -37,8 +37,8 @@ instructions.
 
 ## 1. What is there
 
-If the user named the source (a warehouse and its host, or a file), skip to
-step 2. The session context may already list what was found. Otherwise run
+Check for an existing connection even when the user named the source.
+The session context may already list what was found. Otherwise run
 one command:
 
 ```bash
@@ -49,6 +49,11 @@ When `dosi-connections.yaml` exists, list its connections
 (`list_connections`, or `dosi connection list --format json`): names,
 types, the default, and the variables each still needs. Use a ready one
 that fits rather than adding a duplicate.
+
+For a pulled model, keep the selected `localPath` throughout setup. If you
+only have a Semantic Hub binding, ask for the missing non-secret warehouse
+settings from the template in step 2. Never switch to Studio to run the
+pending query while waiting for local access.
 
 ## 2. Write the connection
 
@@ -113,7 +118,9 @@ needed.
   - `network_blocked` → the host is unreachable from here (VPN, proxy, or
     the agent's sandbox). When `list_connections` says the connection is
     `ready` and the agent runs shell commands in a sandbox (Codex), dosi's
-    MCP tools run outside it: say so in one line and go on.
+    MCP tools run outside it. Use them only if they load the selected model.
+    For a pulled file, keep using the CLI with `--model` and ask for network
+    access if needed.
   - Never retry the same thing unchanged.
 
 ## Changing an existing connection
@@ -126,5 +133,9 @@ test shows.
 ## 4. Back to the question
 
 If the user only asked to connect, end with one line suggesting the next
-step: build a semantic model, or just ask a data question. Otherwise go on:
-no `dosi/model.yaml` → the dosi-model skill; a model exists → dosi-query.
+step: build a semantic model, or just ask a data question.
+
+For a pending question, return to **dosi-query** with the same selected file
+and the tested connection. If no file was selected, let **dosi-query** check
+both `dosi/models/*.yml` and `dosi/model.yaml`. Use **dosi-model** to create
+a model only if neither location has one.

@@ -39,9 +39,8 @@ because the default is missing, pass the whole directory, or join files.
 The local stdio server loads only the legacy file. For every other file use
 `dosi --model dosi/models/sales.yml validate` and
 `dosi --model dosi/models/sales.yml query --execute …` with the selected
-path, including for CLI equivalents below. For authentication or network
-errors use dosi-connect then retry the original question. Check table and
-column incompatibilities with the user before changing a definition.
+path, including for CLI equivalents below. Check table and column
+incompatibilities with the user before changing a definition.
 
 ## Tools
 
@@ -86,7 +85,13 @@ Shapes dosi takes (CLI flags in [references/query-shapes.md](references/query-sh
 
 ## 1. Before querying
 
-- No connection → the dosi-connect skill first.
+- Run locally by default, including for models pulled from Semantic Hub.
+  Only use Studio for query execution when the user explicitly requests it.
+  Never fall back to browser automation, Web Preview or a Studio API.
+- For a missing or broken local connection, use **dosi-connect**. Ask only
+  for missing non-secret settings. If a secret is required, wait for the
+  user to fill it in locally. After the connection test passes, retry the
+  original query with the same model, metrics and filters.
 - No model in either location → build a small model for this question with the
   dosi-model skill, then come back.
 - The question needs a metric or field the model lacks → say so, offer to
