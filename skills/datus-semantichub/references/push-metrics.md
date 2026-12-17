@@ -21,33 +21,57 @@ compare all three versions and explicitly confirm resynchronization. Use
 base null only for an explicitly new independent model, including updates
 before its first merge. Preserve model and metric UIDs.
 
-| Intent | target | Effect |
-|---|---|---|
-| New with chosen cloud source | {"mode":"bind","datasourceId":"…","configRevision":"…"} | Optional projectId |
-| New without a source | {"mode":"definitionOnly"} | Optional projectId, no default database |
-| Existing bound, ordinary edits or added metrics | {"mode":"inherit"} | Keep production binding and project |
-| Existing unbound, skip | {"mode":"inherit"} | Keep definitions only |
-| Existing unavailable, defer repair | {"mode":"inherit"} | Keep the stale reference and explain restrictions |
-| Existing explicit bind, switch or reauthorize | {"mode":"bind","datasourceId":"…","configRevision":"…"} | Keep valid source project unless explicitly changed |
-| Update an unfrozen MR | {"mode":"keepProposal"} | Default to the last proposed binding, even for a new model |
+## Choose the binding before upload
 
-To withdraw a proposed binding explicitly, use inherit for existing models
-or definitionOnly for new ones. Never add IDs to inherit or keepProposal.
-Never silently downgrade a failed bind. Stop on a revoked permission,
-changed configuration or incompatible source. Repair a deleted project
-in Studio or explicitly choose a valid replacement.
+For an existing model, use `{"mode":"inherit"}` for additions, edits and
+deletions of metrics. Preserve the source project and binding even if the
+model has no data source, the source is unavailable, or an older binding
+lacks a reviewed configuration revision. Do not prompt for a data source
+or list candidates. Never fill in a missing revision from the current
+connection. Report any execution restrictions in the preview. Restrictions
+on queries or monitoring alone do not prevent a definitions MR.
 
-For new, unbound or unavailable models explain the choice, for example
-“Binding enables Studio previews and monitoring for all 13 metrics. Choose
-Sales / production (MySQL), Test / production (MySQL), or skip for now.
-Your local development connection stays unchanged.” Skipping still allows
-definitions, history, lineage, Pull and review. Alert attribution also
-requires a valid project. Do not prompt again for a normal bound edit.
+When updating an unfrozen MR, use `{"mode":"keepProposal"}` even before a
+new model's first merge. Do not repeat the initial choice. If the user
+explicitly withdraws a proposed binding, use inherit for an existing
+model or definitionOnly for a new one. Never add IDs to inherit or
+keepProposal.
+
+### First MR for a new model
+
+Before staging the file, offer these three choices together in the user's
+language and wait for an answer. Honor an explicit choice already given
+for this model. A new metric in an existing model is an ordinary edit.
+
+1. **Bind a data source.** Let the user select a source as described below.
+2. **Create the MR without a data source.** Explain up front that users
+   cannot preview metric data directly in Semantic Hub or configure
+   monitors until a usable source is bound. Continue to the MR preview
+   with `{"mode":"definitionOnly"}`. An explicit projectId is optional.
+   Review, history, lineage and Pull remain available.
+3. **Cancel MR creation.** Stop before upload. Leave local files intact.
+
+The binding choice is separate from approval of the final MR preview.
+Cloud binding does not change the local development connection.
+
+### Explicit binding, switching or reauthorization
+
+Only after the user asks to bind, switch or reauthorize, page
+list_datasources. Show workspace, name and type, adding IDs for ties.
+Let the user select the source. Never auto-select even a sole candidate.
 Use list_workspaces and list_projects only for an explicit project.
-Page list_datasources, show workspace, name and type, adding IDs for ties.
-Never auto-select even a sole candidate. Verify the selected ID with
-get_datasource including projectId if specified. Require canBind and use
-that exact configRevision. A binding-only MR is valid.
+Verify the selected ID with get_datasource including projectId if
+specified. Require canBind and use the returned configRevision with
+`{"mode":"bind","datasourceId":"…","configRevision":"…"}`. Keep the
+valid source project unless explicitly changed. Alert attribution needs
+a valid project. A binding-only MR is valid.
+
+Never silently downgrade a failed bind or turn an inherited edit into
+reauthorization. Stop on revoked permission, a reported configuration
+change or an incompatible source. Repair a deleted project in Studio
+or explicitly choose a valid replacement.
+
+## Preview and submit
 
 1. Run transfer.py with direction upload and sourceHash. Send challenge,
    target, base, sourceHash and sizeBytes to prepare_semantic_model_upload, adding
