@@ -15,7 +15,7 @@ normalized writeback before editing again.
 
 Run status.py and diff.py (summaryOnly defaults to true, optional maxBytes
 for a bounded excerpt). Existing models require their exact lock base.
-Check list_model_versions using the stored modelPath and compare modelUid,
+Check list_semantic_model_versions using the stored modelPath and compare modelUid,
 head and binding. Restore missing baselines first. On an upstream change,
 compare all three versions and explicitly confirm resynchronization. Use
 base null only for an explicitly new independent model, including updates
@@ -50,7 +50,7 @@ get_datasource including projectId if specified. Require canBind and use
 that exact configRevision. A binding-only MR is valid.
 
 1. Run transfer.py with direction upload and sourceHash. Send challenge,
-   target, base, sourceHash and sizeBytes to prepare_model_upload, adding
+   target, base, sourceHash and sizeBytes to prepare_semantic_model_upload, adding
    mrId and expectedRevision on update. Run push.py with localId,
    transferId, uploadId, sourceHash and sizeBytes. It stages one file only.
    For lost replies check validate_semantic_model with the same uploadId.
@@ -95,13 +95,13 @@ that exact configRevision. A binding-only MR is valid.
 
 When status.py reports a tracked base with `baseCacheAvailable=false` or
 diff.py returns `BASE_CACHE_MISSING`, use `modelPath` from status.py and
-request the exact `base.baseCommit` with prepare_model_download. Use a fresh
+request the exact `base.baseCommit` with prepare_semantic_model_download. Use a fresh
 download challenge and omit expectedHeadCommit for a historical snapshot.
 Verify modelUid, snapshotCommit and contentHash against the lock. Pass the
 download fields to pull.py with `cacheOnly=true`, then rerun diff.py.
 This restores private bytes without overwriting edits or advancing the lock.
-If the old modelPath no longer resolves, use search_metrics and get_metric
-to discover the current path. Confirm the rename with the user and verify
+If the old modelPath no longer resolves, page through list_semantic_models
+and locate the original modelUid. Confirm the rename with the user and verify
 the same modelUid, baseCommit and contentHash before using the new path
 with `confirmRemoteRename=true`. Cache recovery leaves the old lock intact.
 If the historical version is inaccessible, stop and report it. Never

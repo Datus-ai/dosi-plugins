@@ -1,7 +1,9 @@
 # Pull models
 
-Use search_metrics then get_metric, or list_model_versions for a known model.
-Deduplicate by confirmed modelPath and check modelUid. Require full-file
+Start with list_semantic_models for models or search_metrics then get_metric
+for a specific metric. Check canPull before pulling HEAD. For a known path,
+use list_semantic_model_versions to select the requested snapshot.
+Deduplicate by modelUid and confirm the current modelPath. Require full-file
 permission and hub.export. Prefer verified and certified heads. Unverified
 and deprecated models are for explicitly requested repair with edit rights.
 Never pull archived models or tombstones.
@@ -14,7 +16,7 @@ Never pull archived models or tombstones.
    confirmMove=true. Do not duplicate models, relocate them for a database
    change or claim untracked files, including dosi/model.yaml.
 2. Run transfer.py with direction download. Pass only challenge, modelPath,
-   commit and expectedHeadCommit to prepare_model_download. Both commits
+   commit and expectedHeadCommit to prepare_semantic_model_download. Both commits
    equal the observed head unless the user chose a specific historical
    commit, when expectedHeadCommit is omitted. Verify modelUid, name, count,
    status, snapshotCommit and digest. Explain the entire file's scope and
@@ -43,13 +45,13 @@ baseline is restored, use the ordinary Pull flow for any newer revision.
 
 When status.py reports a tracked base with `baseCacheAvailable=false` or
 diff.py returns `BASE_CACHE_MISSING`, use `modelPath` from status.py and
-request the exact `base.baseCommit` with prepare_model_download. Use a fresh
+request the exact `base.baseCommit` with prepare_semantic_model_download. Use a fresh
 download challenge and omit expectedHeadCommit for a historical snapshot.
 Verify modelUid, snapshotCommit and contentHash against the lock. Pass the
 download fields to pull.py with `cacheOnly=true`, then rerun diff.py.
 This restores private bytes without overwriting edits or advancing the lock.
-If the old modelPath no longer resolves, use search_metrics and get_metric
-to discover the current path. Confirm the rename with the user and verify
+If the old modelPath no longer resolves, page through list_semantic_models
+and locate the original modelUid. Confirm the rename with the user and verify
 the same modelUid, baseCommit and contentHash before using the new path
 with `confirmRemoteRename=true`. Cache recovery leaves the old lock intact.
 If the historical version is inaccessible, stop and report it. Never
