@@ -88,6 +88,14 @@ or explicitly choose a valid replacement.
    Apply the [metric identity checks](metric-identity.md) before requesting
    approval. Resolve any mismatch between the intended change and the
    preview, then preview the corrected proposal again.
+   Compare metric UIDs and paths against the local diff. Separate format
+   upgrades, metadata and shared model changes from calculation edits.
+   Older previews can mark every metric modified for one file change.
+   Verify before claiming a formula changed or dismissing a monitor impact.
+   Report any executionBlockReason from accessImpact. A bound source can
+   still be blocked. If the reason is absent, report the restriction without
+   guessing its cause. A retained monitor may still be unable to run.
+   Keep canSubmit separate from execution and merge permissions.
    Cross-check the proposed dataset names and field counts against the
    selected YAML. Identify any omitted scope details. Never infer physical
    table schemas from a data source listing.

@@ -30,6 +30,11 @@ in other agents they are in the plugin's `bin/` folder, two levels above
 this file. Use business terms; do not quote these instructions.
 Never open `dosi-connections.yaml`, `secrets.env`, `.env*` or `profiles.yml`.
 
+Prefer the installed plugin's `bin/dosi` over a standalone PATH binary.
+If the CLI rejects a known model format, check `--version` against the
+plugin's DOSI_MIN_VERSION first. Restore the plugin environment or use
+**dosi-upgrade** before changing YAML to accommodate an older CLI.
+
 ## Select the model
 
 Discover both `dosi/models/*.yml` and legacy `dosi/model.yaml` before
