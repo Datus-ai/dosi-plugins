@@ -105,15 +105,72 @@ class ModelLoadingTests(unittest.TestCase):
         self.assertIn("name: gross_revenue", self.model.read_text())
 
     def test_cached_validation_error_remains_visible_and_repairable(self):
-        self.model.write_text(HISTORICAL.replace("SUM(orders.amount)", "SUM(orders.missing)"))
+        broken = HISTORICAL.replace("SUM(orders.amount)", "SUM(orders.missing)")
+        self.model.write_text(broken)
         for _ in range(2):
             result = self.hook()
             self.assertEqual(result.returncode, 0, result.stderr)
             message = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
             self.assertIn("missing", message)
-        result = self.hook(after=True)
+        # A call that left the file alone is not blamed for its errors.
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        self.model.write_text(broken.replace("name: revenue", "name: gross_revenue"))
+        result = self.hook("Bash", after=True)
         self.assertEqual(result.returncode, 2)
         self.assertIn("missing", result.stderr)
+
+    def test_after_a_call_only_changed_files_under_dosi_are_loaded(self):
+        self.assertEqual(self.hook().returncode, 0)
+        (self.project / "dosi" / "build").mkdir()
+        (self.project / "dosi" / "build" / "lineage.json").write_text('{"not": "a model"}')
+        (self.project / "other.yaml").write_text("not: [a model\n")
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        extra = self.project / "dosi" / "extra.json"
+        extra.write_text('{"version": "0.2.0.dev0", "name": "x", "datasets": [{"name": "a", "metrics": []}]}')
+        result = self.hook("Bash", after=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("extra.json", result.stderr)
+        extra.unlink()
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout.split()), (0, [str(Path("dosi") / "extra.json")]), result.stderr)
+
+    def test_after_a_call_hub_files_are_loaded_only_when_named(self):
+        self.assertEqual(self.hook().returncode, 0)
+        default = self.model
+        hub = self.model.parent / "models"
+        hub.mkdir()
+        pulled = hub / "pulled.yml"
+        pulled.write_text(HISTORICAL)
+        # A transfer script wrote it: its bytes must keep matching the lock.
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        self.assertEqual(pulled.read_text(), HISTORICAL)
+        # An edit that names it loads it, and it alone.
+        self.model = pulled
+        result = self.hook("Edit", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+        self.assertRewrittenInPlace()
+        pulled.write_text(HISTORICAL.replace("SUM(orders.amount)", "SUM(orders.missing)"))
+        result = self.hook("Edit", after=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn("pulled.yml", result.stderr)
+        pulled.unlink()
+        self.model = default
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
+
+    def test_a_changed_decision_is_listed_not_loaded(self):
+        self.assertEqual(self.hook().returncode, 0)
+        rule = self.project / "dosi" / "decisions" / "churn.decision"
+        rule.parent.mkdir()
+        rule.write_text("validate-on-edit.sh checks decisions with the model\n")
+        result = self.hook("Bash", after=True)
+        expected = [str(Path("dosi") / "decisions" / "churn.decision")]
+        self.assertEqual((result.returncode, result.stdout.split()), (0, expected), result.stderr)
+        result = self.hook("Bash", after=True)
+        self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)
 
     def test_readonly_historical_dry_run_preserves_source_and_directory(self):
         self.model.chmod(0o444)
