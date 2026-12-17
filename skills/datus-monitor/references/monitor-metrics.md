@@ -17,9 +17,10 @@ or a separately requested binding review through datus-semantichub.
 
 ## Preview and save
 
-For “每天上海时间早上九点检查支付 GMV，环比跌 20% 提醒我”, verify
-the daily grain, timezone, required grouping dimensions, severity, in-app
-delivery and whether scheduling should start. The scheduler selects complete
+For “Check paid GMV every day at 9 AM Shanghai time and alert me if it drops
+by 20% or more from the previous day,” verify the daily grain, time zone,
+required grouping dimensions, severity, in-app delivery and whether to
+enable the schedule. The scheduler selects complete
 UTC buckets. The model and database determine which transactions belong to
 each day. Weeks start Monday. Sunday is 0 in the five-field cron expression.
 
@@ -51,8 +52,9 @@ metric without required slices, after the user chose a new enabled monitor:
 }
 ```
 
-- For “改成 15%，其他保持”, use action update, metricUid, monitorId,
-  expectedRevision and a config patch with the **entire** rules array.
+- For “Change the threshold to 15% and keep everything else the same,”
+  use action update, metricUid, monitorId, expectedRevision and a config
+  patch with the **entire** rules array.
   Change only the target maxDrop to 0.15. Keep names and other rules.
   Omitted fields remain intact. Never reconstruct retainedFields.
 - A threshold trips strictly below min or above max. Relative change uses
@@ -69,7 +71,7 @@ metric without required slices, after the user chose a new enabled monitor:
 
 ## Execute or silence
 
-For “现在跑一次”, reread the selected config. Explain the slices, rules,
+For “Run it once now,” reread the selected config. Explain the slices, rules,
 active silence and that a real query can write observations and change alerts
 even when scheduling is disabled. After confirmation call `run_metric_monitor`
 with monitorId, expectedRevision, executionVersion and idempotencyKey.
@@ -83,7 +85,8 @@ evaluation pauses and skipped notifications are never backfilled.
 
 ## Explain and acknowledge
 
-For “为什么告警”, use `list_monitor_alerts` with the alertId or monitorId.
+For “Why did this alert fire?” use `list_monitor_alerts` with the alertId
+or monitorId.
 Use ruleAtFire and observed. If redacted or unavailable, explain the gap
 without inferring historical values from today's rule. For authorized
 trends use `list_monitor_observations` with the same monitorId, seriesId
