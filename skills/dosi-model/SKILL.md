@@ -1,6 +1,6 @@
 ---
 name: dosi-model
-description: Create or change the Apache Ossie semantic model (dosi/model.yaml) — datasets, relationships, metrics, time dimensions — and check it against reference numbers. Use when the user wants to build a semantic model or metric layer, add a table or metric, change a metric's definition, or when a data question arrives and the project has no model yet.
+description: Build and maintain Apache Ossie semantic models, including models pulled from Semantic Hub. Use to define datasets, relationships and time dimensions, add, revise, copy, rename, move or remove metrics, check results against reference numbers, or build a missing model for a data question.
 allowed-tools:
   - Bash(dosi *)
   - Bash(dosi-reconcile *)
@@ -44,6 +44,12 @@ path, including for CLI equivalents below. For authentication or network
 errors use dosi-connect then retry the original question. Check table and
 column incompatibilities with the user before changing a definition.
 
+Before editing metrics in an existing model, read
+[Metric lifecycle](references/metric-lifecycle.md). Record the starting
+state and check downstream uses before changing or removing a definition.
+For a Hub model, also follow
+[Metric identity](../datus-semantichub/references/metric-identity.md).
+
 ## Tools
 
 - Before a model exists, every model tool answers `no_model`.
@@ -59,9 +65,9 @@ column incompatibilities with the user before changing a definition.
   rather than searching it, and never invent keys.
   [references/ossie-authoring.md](references/ossie-authoring.md) shows the
   layering on one small model.
-- **Validate**: in Claude Code a hook validates every save of `dosi/*.yaml`.
-  Elsewhere run `dosi validate --format json` after each batch. Fix problems
-  silently; tell the user only after three failed fixes in a row.
+- **Validate** the selected file after each batch with
+  `dosi --model <file> validate --format json`. Fix errors introduced by
+  the edit. Report unrelated baseline problems separately.
 - **Query**: `run_query`, or `dosi query --execute --format json`. The MCP
   server reloads the model after every save.
 - **Derived metrics**: `dosi-fill-derived` (step 4).
@@ -114,16 +120,16 @@ description of what the number means.
 A derived metric (`derive` filter or compose) also needs its expansion as
 the core `expression`. Do not work it out by hand: write any aggregate over
 a field the metric reads as a placeholder in `expression.sql`, and after
-the batch run `dosi-fill-derived` once. It writes every expansion from dosi's own
-computation and validates again. Until then validation reports
-`derive_expression_mismatch`, which is expected.
+the batch run `dosi-fill-derived --model <file>` on the selected model.
+It writes the expansions dosi computes and validates again. Until then,
+validation can report `derive_expression_mismatch`.
 
 **5. Check.** When the user has reference numbers (a published report
 table, or the SQL behind one), check each output against them as soon as it
 exists:
 
 ```bash
-dosi-reconcile --reference dosi/build/ref.tsv \
+DOSI_MODEL=dosi/models/sales.yml dosi-reconcile --reference dosi/build/ref.tsv \
   --key metric_time__month=month --key region=region \
   --check revenue=revenue --check order_count=orders \
   --group-by metric_time:month,customers.region
@@ -147,25 +153,17 @@ original question with the dosi-query skill, if there was one.
 
 - **Adding a table or metric**: read the relevant part of the model, add it
   in the same layered way, validate, check the new output.
-- **Changing what a metric means** (its expression, filter, window or
-  population): ask first whether to try it or change the model.
-  - Try it: copy the model to `dosi/build/trial.yaml`, edit the copy, query
-    it with `dosi --model dosi/build/trial.yaml query …`, show the
-    difference, and delete the copy afterwards. Trial numbers are not the
-    model's.
-  - Change it: edit the metric, rename it when its meaning changes, tell the
-    user what uses the old name, validate and check again.
-- **A broken model**: validate, read the errors, fix the smallest thing.
-- **An expression written as a dialect entry** (`dialects` or
-  `nonportable_dialects`, often `ANSI_SQL`): whenever you change it, for any
-  reason, rewrite it in `expression.sql` and delete the entries it replaces:
-  dosi reads `sql` first, so they would never be read again, and the next
-  editor would see two versions. When part of it only that warehouse can
-  write, keep it an entry of the datasource's dialect and write no `sql`.
-  Do the same when validation or a query reports `unparseable_expression`
-  or `invalid_datus_extension` asking for Ossie SQL. After such a rewrite,
-  run one query to check the number. Do not go looking for other entries
-  to rewrite.
+- **Trying a different definition**: use a fresh copy under `dosi/build/`,
+  query that file explicitly and label the comparison as a trial. Remove
+  only the copy you created. Ask if the user's intent to persist the change
+  is unclear.
+- **Repairing a model**: validate, read the errors and make the smallest
+  correction that addresses the reported problem.
+- **Editing a dialect expression**: when changing a formula or fixing
+  an in-scope compatibility error, use `expression.sql` and remove the
+  dialect entries it replaces. Keep a warehouse-specific entry alone
+  if Ossie SQL cannot express the formula. Check the result with a query.
+  Leave unrelated dialect entries alone.
 
 The dosi-modeler subagent (Claude Code) runs the same flow in the
 background; use it only when the user asks for that.
@@ -174,5 +172,5 @@ background; use it only when the user asks for that.
 
 - Never invent a column, code value or business meaning: every field names
   a column you saw, every filter value is one you saw in the data or SQL.
-- `DOSI_MODEL` points at `dosi/model.yaml`; pass `--model` only for another
-  file.
+- Substitute the selected file in all examples. For helpers without a
+  `--model` flag, set `DOSI_MODEL` for that invocation only.

@@ -61,6 +61,9 @@ that exact configRevision. A binding-only MR is valid.
    clears it. Show online and previous proposal differences, withdrawals,
    source project, before/after binding, dataset scope, metric changes,
    query audience, grants, policies, monitor impact, checks and conflicts.
+   Apply the [metric identity checks](metric-identity.md) before requesting
+   approval. Resolve any mismatch between the intended change and the
+   preview, then preview the corrected proposal again.
    Cross-check the proposed dataset names and field counts against the
    selected YAML. Identify any omitted scope details. Never infer physical
    table schemas from a data source listing.

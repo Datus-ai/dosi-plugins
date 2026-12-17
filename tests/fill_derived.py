@@ -73,20 +73,47 @@ class ShapeTests(unittest.TestCase):
 
 @unittest.skipUnless(os.environ.get("DOSI_DEV_BIN_DIR"), "requires a locally built Dosi CLI")
 class FillTests(unittest.TestCase):
-    def run_fill(self, placeholder):
+    def setUp(self):
         directory = tempfile.TemporaryDirectory()
         self.addCleanup(directory.cleanup)
-        project = Path(directory.name)
-        (project / "dosi").mkdir()
-        model = project / "dosi" / "model.yaml"
-        model.write_text(MODEL % placeholder)
-        env = {**os.environ, "DOSI_PLUGIN_DATA": str(project / "plugin-data"),
-               "DOSI_SECRETS_FILE": str(project / "absent-secrets")}
+        self.project = Path(directory.name)
+        (self.project / "dosi").mkdir()
+        self.default_model = self.project / "dosi" / "model.yaml"
+
+    def fill(self, *args):
+        env = {**os.environ, "DOSI_PLUGIN_DATA": str(self.project / "plugin-data"),
+               "DOSI_SECRETS_FILE": str(self.project / "absent-secrets")}
         env.pop("DOSI_MODEL", None)
-        result = subprocess.run([str(SCRIPT)], cwd=project, env=env, text=True,
+        result = subprocess.run([str(SCRIPT), *args], cwd=self.project, env=env, text=True,
                                 capture_output=True, timeout=120)
         self.assertEqual(result.returncode, 0, result.stderr)
-        return json.loads(result.stdout), model.read_text()
+        return json.loads(result.stdout)
+
+    def run_fill(self, placeholder):
+        self.default_model.write_text(MODEL % placeholder)
+        return self.fill(), self.default_model.read_text()
+
+    def test_rename_in_selected_model_preserves_identity_and_other_files(self):
+        original = MODEL % '{sql: "COUNT(orders.order_id)"}'
+        self.default_model.write_text(original)
+        path = "dosi/models/shop.yml"
+        selected = self.project / path
+        selected.parent.mkdir()
+        identity = "uid: metric_aov, subject_path: [sales, value]"
+        governed = original.replace("derive:", f"{identity}, derive:", 1)
+        renamed = governed.replace("name: aov\n", "name: average_order_value\n")
+        selected.write_text(renamed)
+        # The old name still exists in the default model. The selected
+        # model must reject the stale reference in its dependent metric.
+        invalid = self.fill("--model", path)
+        self.assertFalse(invalid["valid"], invalid)
+        self.assertTrue(any("aov_pct" in p.get("location", "") for p in invalid["remaining"]), invalid)
+
+        selected.write_text(renamed.replace("aov * 100", "average_order_value * 100"))
+        result = self.fill("--model", path)
+        self.assertEqual((result["filled"], result["valid"]), (2, True), result)
+        self.assertIn(identity, selected.read_text())
+        self.assertEqual(self.default_model.read_text(), original)
 
     def test_sql_placeholders_get_sql_expansions(self):
         out, text = self.run_fill('{sql: "COUNT(orders.order_id)"}')
