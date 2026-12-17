@@ -15,6 +15,47 @@ monitorId and use the returned revision and allowedActions. When binding
 or policy blocks execution, explain the blocker. Only offer permitted cleanup
 or a separately requested binding review through datus-semantichub.
 
+## Choose alert rules with the user
+
+Treat this guide as a reference. Start with the user's prompt, prior decisions
+and business goals. Check the metric's units, aggregation period, known cycles
+and any existing rules. Use `supportedRules` from `get_monitor_config`.
+
+- **Explicit request.** Use the specified rule, direction, comparison period
+  and threshold. For “alert if daily GMV drops by at least 20% from yesterday,”
+  use `pct_change` with `maxDrop: 0.2`. Go straight to preview once the other
+  settings are clear. If a requested comparison is unsupported, explain the
+  limitation and ask before substituting another rule.
+- **Partial request.** Keep what the user specified. If they chose a rule but
+  left sensitivity open, offer settings for that rule. Ask a focused question
+  when a missing detail such as the metric's unit would change the answer.
+- **Open request.** Offer two or three concrete options that fit the context.
+  Explain what each catches and what it may miss. Recommend one with a reason
+  and ask the user to choose or adjust it. Label illustrative numbers as
+  suggestions. Wait for a choice before calling `preview_monitor_change`.
+  Include multiple rules together only when the user wants them combined.
+  Choosing an option still requires a separate confirmation of the preview.
+
+| Business goal | Example entry in `rules` | How it fires |
+| --- | --- | --- |
+| Enforce a known daily GMV floor | `{"name":"GMV floor","type":"threshold","min":100000}` | Below 100,000 in the metric's own units. An optional `max` sets a ceiling. Equality at either bound is safe. |
+| Catch a sudden decline | `{"name":"Daily decline","type":"pct_change","compare":"prev_period","maxDrop":0.2}` | Down 20% or more from the previous period. Use `maxRise` for increases. A zero baseline skips evaluation. |
+| Detect unusual values in either direction | `{"name":"Unusual GMV","type":"zscore","window":28,"threshold":3}` | More than 3 standard deviations above or below the mean of up to 28 prior periods. Regular weekday or seasonal swings can trigger alerts. |
+
+Here is one possible response to “Watch daily GMV for anomalies” when the
+conversation establishes stable sales with no fixed floor.
+
+> Since daily sales are usually stable, I recommend flagging days more than
+> 3 standard deviations above or below the previous 28 days’ average.
+> If lost sales are your main concern, we could instead flag drops of 20%
+> or more from the previous day. This can also flag the day after a promotion.
+> Which option would you prefer, and would you change either setting?
+
+Relative change uses the absolute previous value as denominator. Use `1.5`
+for a 150% rise. Z-score requires at least three historical values and accepts
+a window of 3–365 periods. Its default window is 28 and its default threshold
+is 3. Missing data cannot prove recovery.
+
 ## Preview and save
 
 For “Check paid GMV every day at 9 AM Shanghai time and alert me if it drops
@@ -52,16 +93,11 @@ metric without required slices, after the user chose a new enabled monitor:
 }
 ```
 
-- For “Change the threshold to 15% and keep everything else the same,”
+- For “Change the daily decline alert to 15% and keep everything else the same,”
   use action update, metricUid, monitorId, expectedRevision and a config
   patch with the **entire** rules array.
   Change only the target maxDrop to 0.15. Keep names and other rules.
   Omitted fields remain intact. Never reconstruct retainedFields.
-- A threshold trips strictly below min or above max. Relative change uses
-  the absolute previous value as denominator and includes equality. Use 1.5
-  for a 150% rise. A zero baseline or missing bucket cannot prove recovery.
-  Z-score needs at least three historical points. Window defaults to 28
-  (3–365), absolute score must exceed threshold (default 3).
 - Enable or disable with only enabled in the patch. Delete with action
   delete, metricUid, monitorId and expectedRevision, omitting config.
 - Present the exact target, changes, retained settings, silence, notification
