@@ -243,3 +243,5 @@ Elastic License 2.0.
 ## Semantic Hub
 
 Use [datus-semantichub](skills/datus-semantichub/SKILL.md) for governed definitions, model downloads and reviewable proposals. [Connect Studio](agent-install.md#optional-datus-studio-connection) only for remote collaboration.
+
+Use [datus-monitor](skills/datus-monitor/SKILL.md) to schedule Studio metric checks, inspect trends and acknowledge alerts. New monitors support in-app alerts.

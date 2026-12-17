@@ -212,3 +212,5 @@ Elastic License 2.0。
 ## Semantic Hub
 
 使用 [datus-semantichub](skills/datus-semantichub/SKILL.md) 查口径、拉取模型和提交审核。仅在远程协作时需要[连接 Studio](agent-install.md#optional-datus-studio-connection)。
+
+使用 [datus-monitor](skills/datus-monitor/SKILL.md) 配置 Studio 指标监控、查看趋势和确认告警。新建监控支持站内告警。

@@ -124,7 +124,7 @@ In the user's language:
 ## Optional Datus Studio connection
 
 Keep the existing dosi stdio service. Check the host's MCP list first.
-Only add a missing datus connection when the user requests Semantic Hub.
+Only add a missing datus connection when the user requests Semantic Hub or Studio metric monitoring.
 Never overwrite a connection or register both plugin and CLI duplicates.
 Local use stays offline. For the official web service use only the public URL.
 
@@ -138,7 +138,7 @@ claude mcp login datus
 ```
 
 Skip login if already authorized. Let the host discover scopes. Reconnect
-an account-only grant for Hub use. For a private installation, an administrator
+when an existing grant lacks Hub or monitor permissions. For a private installation, an administrator
 runs the following from the trusted installation and configures the same HTTPS
 origin plus /mcp in the host, before opening any repository.
 
