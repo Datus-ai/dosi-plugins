@@ -117,7 +117,14 @@ or explicitly choose a valid replacement.
    On RECEIPT_SOURCE_HASH_REQUIRED or INVALID_MR_RECEIPT, use get_hub_mr to
    verify the same MR, revision and hashes. Retry only the local receipt.
    Never substitute the hash of a subsequently edited file or resubmit the MR.
-   Return the review URL. If requiresWriteback,
+   Include a clickable link such as `[Review MR #134](URL)` in the reply.
+   Use the actual `number` and exact `url` returned by create_hub_mr or
+   update_hub_mr, including on a successful retry. Translate the label.
+   Keep the link if local receipt recording or writeback fails and explain
+   what remains to sync. If the URL is absent, identify the MR by number.
+   Never guess the URL or resubmit to obtain it.
+
+   If requiresWriteback,
    run transfer.py for download and call prepare_mr_download with mrId,
    revision and challenge. Verify sourceHash and normalizedDownload's UID
    and hash. Pass its fields to pull.py with localId, mrId, revision and

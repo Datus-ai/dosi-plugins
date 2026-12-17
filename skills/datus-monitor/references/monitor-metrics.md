@@ -134,6 +134,18 @@ Only after the user selects a specific firing alert and requests acknowledgment
 call `ack_monitor_alert` with alertId and idempotencyKey. Acknowledged alerts
 stay open until recovery or a configuration change closes them.
 
+## Link to Studio
+
+After `apply_monitor_change` (create or update) or `run_metric_monitor`,
+include `[View monitor in Studio](URL)` in the result. Replace `URL` with
+the exact `url` from the successful response and translate the label.
+This also applies to replayed results. Omit the link for deletion.
+
+When discussing a selected monitor, use `get_monitor_config.url`. In lists,
+use each item's own `url` from `list_metric_monitors` or `list_monitor_alerts`.
+An alert links to its monitor. If a link is missing, give the monitor ID
+when available. Never construct a URL or repeat a write to obtain one.
+
 ## Recover writes
 
 Generate one UUID per confirmed operation. On a lost response or
