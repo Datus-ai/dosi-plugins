@@ -97,9 +97,29 @@ def save(path, value):
     atomic(path, (json.dumps(value, ensure_ascii=False, indent=2) + "\n").encode())
 
 
+def checked_origin(args):
+    endpoint = origin()
+    user = args.get("userId")
+    check(args.get("server") == endpoint + "/mcp" and isinstance(user, str) and user,
+          "IDENTITY_MISMATCH")
+    return endpoint
+
+
+def connection(args, timeout):
+    endpoint = urlsplit(checked_origin(args)).netloc
+    context = ssl.create_default_context()
+    # Some macOS Python installations ship without a populated CA bundle.
+    # Respect an explicitly configured trust store, even when it is empty.
+    if (sys.platform == "darwin" and not context.cert_store_stats()["x509_ca"]
+            and not any(key in os.environ for key in ("SSL_CERT_FILE", "SSL_CERT_DIR"))
+            and Path("/etc/ssl/cert.pem").is_file()):
+        context.load_verify_locations(cafile="/etc/ssl/cert.pem")
+    return http.client.HTTPSConnection(endpoint, timeout=timeout, context=context)
+
+
 def private(args):
+    checked_origin(args)
     server, user = args["server"], args["userId"]
-    check(server == origin() + "/mcp" and isinstance(user, str) and user, "IDENTITY_MISMATCH")
     key = digest(json.dumps([server, user, str(Path.cwd())]).encode())[7:]
     root = Path.home() / ".datus-semantic-hub"
     check(Path.cwd() not in root.parents and not root.is_symlink() and root != Path.cwd(), "UNSAFE_CACHE")
@@ -184,10 +204,9 @@ def request(args, direction, data=None):
     check(direction != "upload" or digest(data) == record["current"], "LOCAL_CHANGED")
     token = args["transferId"]
     check(re.fullmatch("[A-Za-z0-9_-]{1,128}", token), "INVALID_TRANSFER")
-    endpoint = urlsplit(origin()).netloc
     conn = None
     try:
-        conn = http.client.HTTPSConnection(endpoint, timeout=45)
+        conn = connection(args, timeout=45)
         conn.request("PUT" if data else "POST", f"/transfers/{token}/{direction}", data,
                      {"X-Datus-Transfer-Proof": record["verifier"], "Content-Type": "application/octet-stream"})
         res = conn.getresponse()
