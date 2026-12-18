@@ -30,13 +30,30 @@ If the server only offers cleanup actions, honor that limit.
   saving will pause an active schedule, `seriesChanged` and how many open
   alerts will resolve. Wait for confirmation before applying. Then reread
   the selected config and check the revision, rules and enabled state.
-- Explain how to restore execution separately. For NO_DATASOURCE or
-  DATASOURCE_UNAVAILABLE, request a binding or source review. For
-  CONFIG_REVISION_MISSING or CONFIG_REVISION_CHANGED, ask an authorized
-  administrator to review the binding in Studio. For POLICY_BLOCKED or
-  RESTRICTED, request a policy or access review. Never infer private details,
-  reapprove a source, change policy or enable a schedule as part of an edit.
-  Only start a separate binding workflow when asked.
+
+## Restore execution
+
+Check the blocker for the requested action. A source can be available
+while a specific monitor still needs approval. Never change a binding,
+approve execution or enable a schedule as part of a rule edit.
+
+- For `NO_DATASOURCE`, ask a Hub administrator to open the metric or model
+  in Semantic Hub and choose **Bind Data Source**. For
+  `DATASOURCE_UNAVAILABLE`, ask the administrator to restore the source
+  or choose **Change Data Source**. Binding affects every metric in the model.
+- For `EXECUTION_STALE`, reload get_monitor_config with the selected
+  monitorId. If the model definition or data source ID changed and approval is
+  pending, direct a Hub administrator to **Monitors → Edit** in Studio
+  to review the new scope before saving. Approval can start a new series
+  and close open alerts. Changes to connection settings alone require no
+  new approval when the data source ID stays the same.
+- For `RESTRICTED`, check access and the model's status. For
+  `DATA_SCOPE_UNVERIFIABLE`, check access and whether the monitor has an
+  approved series. Never infer hidden details. Project SQL Policy does
+  not govern Hub metric queries, monitor runs or alert attribution.
+
+After recovery, reread get_monitor_config. Only preview creation when
+`create` is allowed. For a run, require `run` and a fresh executionVersion.
 
 ## Choose alert rules with the user
 
