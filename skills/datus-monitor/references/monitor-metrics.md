@@ -11,9 +11,32 @@ to the metric and its data source. Never retry under a different identity.
 Call `list_metric_monitors` for visible monitors, then `get_monitor_config`
 with the exact metricPath. Follow editableMonitors pagination. Ask which
 monitor to change if ambiguous, or whether to create another. Reread with
-monitorId and use the returned revision and allowedActions. When binding
-or policy blocks execution, explain the blocker. Only offer permitted cleanup
-or a separately requested binding review through datus-semantichub.
+monitorId and use the returned revision and allowedActions. Use metricName
+and monitorName for display only. The first rule supplies the monitor name,
+so renaming it can change the label.
+
+## Edit while execution is blocked
+
+Check `executionState`, `executionBlockReason`, `blockers` and `nextAction`.
+A bound source can still be blocked. When `edit` is allowed, continue with
+the requested configuration change even if enable and run are unavailable.
+If the server only offers cleanup actions, honor that limit.
+
+- For an existing monitor, patch only rules, severity, scheduleCron or
+  timezone. Omit `restrictedFields` and `retainedFields`. Leave enabled
+  out of the patch unless the user wants to pause. Never enable or run as
+  a test. Keep the entire rules array, including unrelated rules.
+- For a rename, change just the requested rule name. Show the user whether
+  saving will pause an active schedule, `seriesChanged` and how many open
+  alerts will resolve. Wait for confirmation before applying. Then reread
+  the selected config and check the revision, rules and enabled state.
+- Explain how to restore execution separately. For NO_DATASOURCE or
+  DATASOURCE_UNAVAILABLE, request a binding or source review. For
+  CONFIG_REVISION_MISSING or CONFIG_REVISION_CHANGED, ask an authorized
+  administrator to review the binding in Studio. For POLICY_BLOCKED or
+  RESTRICTED, request a policy or access review. Never infer private details,
+  reapprove a source, change policy or enable a schedule as part of an edit.
+  Only start a separate binding workflow when asked.
 
 ## Choose alert rules with the user
 
