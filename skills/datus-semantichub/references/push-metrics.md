@@ -25,11 +25,9 @@ before its first merge. Preserve model and metric UIDs.
 
 For an existing model, use `{"mode":"inherit"}` for additions, edits and
 deletions of metrics. Preserve the source project and binding even if the
-model has no data source, the source is unavailable, or an older binding
-lacks a reviewed configuration revision. Do not prompt for a data source
-or list candidates. Never fill in a missing revision from the current
-connection. Report any execution restrictions in the preview. Restrictions
-on queries or monitoring alone do not prevent a definitions MR.
+model has no data source or the source is unavailable. Do not prompt for
+a data source or list candidates. Report execution restrictions separately
+from whether the definitions MR can be submitted.
 
 When updating an unfrozen MR, use `{"mode":"keepProposal"}` even before a
 new model's first merge. Do not repeat the initial choice. If the user
@@ -54,22 +52,27 @@ for this model. A new metric in an existing model is an ordinary edit.
 The binding choice is separate from approval of the final MR preview.
 Cloud binding does not change the local development connection.
 
-### Explicit binding, switching or reauthorization
+### Bind or switch a data source in an MR
 
-Only after the user asks to bind, switch or reauthorize, page
-list_datasources. Show workspace, name and type, adding IDs for ties.
-Let the user select the source. Never auto-select even a sole candidate.
-Use list_workspaces and list_projects only for an explicit project.
-Verify the selected ID with get_datasource including projectId if
-specified. Require canBind and use the returned configRevision with
-`{"mode":"bind","datasourceId":"…","configRevision":"…"}`. Keep the
-valid source project unless explicitly changed. Alert attribution needs
-a valid project. A binding-only MR is valid.
+For an explicit binding request, page through list_datasources. Show
+workspace, name and type, adding IDs for ties. Let the user choose even
+if only one source is available. Check get_datasource for the selected ID
+and the source project when known. Require both available and
+capabilities.canBind. A project and its selected data source must be linked.
 
-Never silently downgrade a failed bind or turn an inherited edit into
-reauthorization. Stop on revoked permission, a reported configuration
-change or an incompatible source. Repair a deleted project in Studio
-or explicitly choose a valid replacement.
+Use the selected ID in the upload target. Omit projectId to keep an existing
+model's source project. Include it when explicitly setting a project.
+
+- `{"mode":"bind","datasourceId":"ds_orders"}`
+- `{"mode":"bind","datasourceId":"ds_orders","projectId":"project_sales"}`
+
+Send only the fields shown. Connection settings can change under the same
+ID without invalidating a binding. Keep the MR revision and base checks.
+Alert attribution needs a valid project. A binding-only MR is valid.
+
+Stop on revoked permission or an incompatible source. Never silently
+downgrade a failed bind. Repair a deleted project in Studio or explicitly
+choose a valid replacement.
 
 ## Preview and submit
 
@@ -102,9 +105,10 @@ or explicitly choose a valid replacement.
    Distinguish file validity, submission and merge gates. Stop on canSubmit
    false, missing writeback rights, an incomplete preview or conflicts.
    When switching sources, explain that existing monitors, observations
-   and alerts stay with the metric UID. Never clear observations. Ask for
-   separate switch confirmation and explicit confirmation to create or
-   update the displayed MR.
+   and alerts stay with the metric UID. A Hub administrator must approve
+   the new source in each existing monitor's **Edit** dialog before it
+   can run. Never clear observations. Confirm the switch separately from
+   approval to create or update the displayed MR.
 3. Recompute status.py after approval. Stop and re-preview any change.
    Use create_hub_mr or update_hub_mr with previewId, identical sourceHash
    and a fresh random idempotencyKey (32 hex characters). Updates also
