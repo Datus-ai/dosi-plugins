@@ -55,9 +55,9 @@ The agent installs dosi and the skills in the way that agent supports.
 Local Dosi works without a Studio account. Codex and Claude Code can also
 connect to a remote Studio HTTP MCP server. Choose one prompt.
 
-**Cloud** (requires a Studio site with MCP enabled)
+**Official site** (requires a Studio site with MCP enabled)
 
-> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to Datus Studio Cloud.
+> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to the official Datus Studio site.
 
 **Self-hosted** — replace the example with your administrator's HTTPS address.
 

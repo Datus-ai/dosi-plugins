@@ -22,10 +22,10 @@ cd "$HOME/.local/share/dosi-plugins"
 
 | 部署方式 | Codex | Claude Code |
 |---|---|---|
-| 公有云 | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
+| 官方站点 | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
 | 私有化 | `bin/datus-studio setup --client codex --studio-url https://datus.example.com:8443` | `bin/datus-studio setup --client claude --studio-url https://datus.example.com:8443` |
 
-公有云使用 `https://studio.datus.ai`。安装命令也接受以 `/mcp` 结尾的完整 HTTPS 地址。
+官方站点使用 `https://studio.datus.ai`。安装命令也接受以 `/mcp` 结尾的完整 HTTPS 地址。
 它会检查服务发现，复用地址相同的连接，或在用户范围内注册 `datus`，再将不含 `/mcp` 的
 HTTPS 站点地址写入 `~/.config/dosi/datus_host`。所有项目共用这一个模型传输地址。
 已有地址不一致时，安装会停止。
@@ -89,7 +89,7 @@ Studio 仍会检查具体资源的访问权限。搜索指标需要 `hub.read`�
 
 | 现象 | 处理方式 |
 |---|---|
-| 地址冲突或 `IDENTITY_MISMATCH` | 核对客户端连接、`get_current_user.server` 和管理员确认的站点地址。请安装人员检查冲突的注册项和单一传输地址，禁止自动切换到公有云。 |
+| 地址冲突或 `IDENTITY_MISMATCH` | 核对客户端连接、`get_current_user.server` 和管理员确认的站点地址。请安装人员检查冲突的注册项和单一传输地址，禁止自动切换到官方站点。 |
 | 跳转到 /404、返回 404、403 或服务发现地址不一致 | 检查 HTTPS、`SITE_ORIGIN`、Host、服务端 MCP 配置以及上表中的代理路由。 |
 | 登录成功但缺少工具 | 刷新会话，核对授权范围。缺少权限时调用 `bin/datus-studio logout --client codex` 后重新登录。退出授权会保留注册项和传输配置。 |
 | 工具可用但模型下载失败 | 检查 Python 的 CA 信任和传输路由，按[传输预检指引](../skills/datus-semantichub/references/preflight.md)核查文件和权限。 |

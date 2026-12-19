@@ -24,10 +24,10 @@ HTTPS address. Use `--client claude` or `--client codex` throughout.
 
 | Destination | Codex | Claude Code |
 |---|---|---|
-| Cloud | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
+| Official site | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
 | Self-hosted | `bin/datus-studio setup --client codex --studio-url https://datus.example.com:8443` | `bin/datus-studio setup --client claude --studio-url https://datus.example.com:8443` |
 
-Cloud uses `https://studio.datus.ai`. Setup also accepts the exact HTTPS
+The official site is `https://studio.datus.ai`. Setup also accepts the exact HTTPS
 endpoint ending in `/mcp`. It checks discovery, reuses an existing matching
 registration or adds `datus` at user scope, and stores the HTTPS origin
 without `/mcp` in `~/.config/dosi/datus_host`. This single setting covers
@@ -101,7 +101,7 @@ change alerts even when scheduling is paused. New monitors use in-app alerts.
 
 | Symptom | Action |
 |---|---|
-| Address conflict or `IDENTITY_MISMATCH` | Compare the active client, `get_current_user.server` and the administrator-approved origin. Do not use Cloud as a fallback. Have the installer review conflicting registrations and the single transfer setting. |
+| Address conflict or `IDENTITY_MISMATCH` | Compare the active client, `get_current_user.server` and the administrator-approved origin. Do not use the official site as a fallback. Have the installer review conflicting registrations and the single transfer setting. |
 | Redirect to /404, 404, 403 or discovery mismatch | Verify HTTPS, `SITE_ORIGIN`, Host, the server's MCP configuration and all proxy paths above. |
 | Login works but tools are missing | Refresh the session and inspect the grant. For missing scopes run `bin/datus-studio logout --client codex` then login again. Logout keeps the registration and transfer setting. |
 | Tools work but downloads fail | Verify Python CA trust and the transfer route. Follow [transfer preflight](../skills/datus-semantichub/references/preflight.md) for file and permission checks. |

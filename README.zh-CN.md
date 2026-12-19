@@ -51,9 +51,9 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 使用本地 Dosi 无需 Studio 账号。Codex 和 Claude Code 还可以通过 HTTP MCP
 连接远程 Studio。根据需要，任选一句发给智能体。
 
-**使用公有云**（需要站点已开通 MCP）
+**使用官方站点**（需要站点已开通 MCP）
 
-> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接 Datus Studio 公有云。
+> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接 Datus Studio 官方站点。
 
 **使用企业私有化部署**（请将示例地址换成管理员提供的 HTTPS 地址）
 
