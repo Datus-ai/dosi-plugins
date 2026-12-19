@@ -1,0 +1,176 @@
+#!/usr/bin/env python3
+"""Configure one trusted Studio origin. OAuth stays in the host CLI."""
+import argparse
+from contextlib import closing
+import http.client
+import json
+from pathlib import Path
+import re
+import ssl
+import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "skills/datus-semantichub/scripts"))
+import transfer
+
+
+class SetupError(Exception):
+    pass
+
+
+def inventory(client):
+    # Never echo the inventory. It can include unrelated servers' HTTP headers.
+    cmd = [client, "mcp", "list"]
+    if client == "codex":
+        cmd.append("--json")
+    result = subprocess.run(cmd, cwd=Path.home(), capture_output=True, text=True, timeout=60)
+    if result.returncode:
+        raise SetupError(f"Cannot inspect {client} MCP servers. Check the client before retrying.")
+    if client == "codex":
+        for row in json.loads(result.stdout):
+            transport = row["transport"]
+            url = transport.get("url") if transport["type"] == "streamable_http" else None
+            yield row["name"], url, row.get("enabled", True), row.get("auth_status", "unknown")
+        return
+
+    # Claude Code has no JSON list mode. Refuse unknown output rather than
+    # assuming an empty account and adding another connection.
+    output = re.sub(r"\x1b\[[0-9;]*m", "", result.stdout).strip()
+    if output.startswith("No MCP servers configured."):
+        return
+    found = False
+    for line in output.splitlines():
+        if not line.strip() or line.startswith("Checking MCP server health"):
+            continue
+        name, sep, details = line.partition(": ")
+        if not sep:
+            raise SetupError("Unrecognized Claude MCP list. Check claude mcp list manually.")
+        found = True
+        match = re.match(r"(https?://\S+) \(HTTP\)", details)
+        if details.startswith(("https://", "http://")) and not match and "(SSE)" not in details:
+            raise SetupError("Cannot identify Claude HTTP transport. Check claude mcp list.")
+        yield name, match[1] if match else None, "Disabled" not in details, "check /mcp"
+    if not found:
+        raise SetupError("Empty Claude MCP inventory. Check claude mcp list.")
+
+
+def registration(client, endpoint):
+    rows = list(inventory(client))
+    matches = [row for row in rows if row[1] == endpoint]
+    if len(matches) > 1:
+        raise SetupError("Duplicate Studio registrations. Resolve them in the client first.")
+    if matches:
+        name, _, enabled, auth = matches[0]
+        if name == "dosi" or not enabled or not re.fullmatch(r"[A-Za-z0-9_][A-Za-z0-9_.:-]*", name):
+            raise SetupError("Existing registration is disabled or needs manual management.")
+        return name, auth
+    if any(name == "datus" for name, *_ in rows):
+        raise SetupError("Name datus is already in use for another endpoint. Nothing overwritten.")
+    return None, None
+
+
+def discover(origin):
+    # Use the same CA trust as file transfers. No cookies, OAuth tokens or redirects.
+    with closing(transfer.https_connection(origin, timeout=10)) as conn:
+        conn.request("GET", "/mcp")
+        response = conn.getresponse()
+        metadata = origin + "/.well-known/oauth-protected-resource/mcp"
+        challenge = response.getheader("WWW-Authenticate", "")
+        if response.status != 401 or f'resource_metadata="{metadata}"' not in challenge:
+            raise SetupError(f"HTTP {response.status} at /mcp without the expected OAuth challenge. "
+                             "Check MCP availability, Host and proxy routes.")
+    expected = {
+        "/.well-known/oauth-protected-resource/mcp": {
+            "resource": origin + "/mcp", "authorization_servers": [origin]},
+        "/.well-known/oauth-authorization-server": {
+            "issuer": origin, "authorization_endpoint": origin + "/oauth/authorize",
+            "token_endpoint": origin + "/oauth/token"},
+    }
+    for path, fields in expected.items():
+        with closing(transfer.https_connection(origin, timeout=10)) as conn:
+            conn.request("GET", path, headers={"Accept": "application/json"})
+            response = conn.getresponse()
+            if response.status != 200:
+                raise SetupError(f"Discovery returned HTTP {response.status} at {path}. Check the proxy.")
+            try:
+                data = json.loads(response.read(65536))
+            except ValueError:
+                raise SetupError(f"Expected OAuth JSON at {path}. Check the proxy.") from None
+            if not isinstance(data, dict) or any(data.get(k) != v for k, v in fields.items()):
+                raise SetupError(f"Studio address mismatch at {path}. Check SITE_ORIGIN and routing.")
+    print("TLS and OAuth discovery verified.")
+
+
+def run(client, action, url):
+    current = transfer.origin()
+    if url is not None:
+        # Accept a pasted origin or the canonical resource URL only.
+        url = re.sub(r"(/mcp|/)$", "", url)
+        origin = transfer.validate_origin(url)
+    else:
+        origin = current
+    if transfer.CONFIG.exists() and current != origin:
+        raise SetupError("A different Studio is configured in ~/.config/dosi/datus_host. "
+                         "Ask the administrator to review it before switching.")
+    endpoint = origin + "/mcp"
+    name, auth = registration(client, endpoint)
+    print(f"Studio MCP: {endpoint}", flush=True)
+
+    if action == "setup":
+        discover(origin)
+        if not name:
+            add = (["datus", "--url", endpoint] if client == "codex" else
+                   ["--scope", "user", "--transport", "http", "datus", endpoint])
+            # Some clients start interactive OAuth during add.
+            subprocess.run([client, "mcp", "add", *add], cwd=Path.home(), check=True)
+            name, auth = registration(client, endpoint)
+        if name and not transfer.CONFIG.exists():
+            transfer.install_origin(origin)
+    if not name:
+        raise SetupError("Studio registration missing. Run setup with --cloud or --studio-url.")
+    if transfer.origin() != origin:
+        raise SetupError("Studio transfer address changed. Check ~/.config/dosi/datus_host.")
+    print(f"File transfers: {origin}/transfers/*")
+    print(f"Client: {client}    Server: {name}    Client auth status: {auth}", flush=True)
+    if action == "doctor":
+        discover(origin)
+    if action in ("login", "logout"):
+        subprocess.run([client, "mcp", action, name], cwd=Path.home(), check=True)
+    elif action != "status":
+        print("Verify get_current_user.server and scopes in the agent. "
+              "Use login if authorization is missing.")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="action", required=True)
+    for action, help_text in [
+        ("setup", "Verify Studio, register HTTP MCP and configure model transfers"),
+        ("status", "Check the client registration and transfer origin"),
+        ("doctor", "Also verify TLS and OAuth discovery"),
+        ("login", "Authorize the registered server in the host CLI"),
+        ("logout", "Clear the host CLI grant and keep the registration"),
+    ]:
+        command = commands.add_parser(action, help=help_text)
+        command.add_argument("--client", choices=["codex", "claude"], required=True)
+        if action == "setup":
+            target = command.add_mutually_exclusive_group(required=True)
+            target.add_argument("--cloud", action="store_const", dest="studio_url", const=transfer.PUBLIC)
+            target.add_argument("--studio-url", metavar="HTTPS_ORIGIN", help="https://host[:port] or its /mcp URL")
+    args = parser.parse_args()
+    try:
+        run(args.client, args.action, getattr(args, "studio_url", None))
+    except SetupError as error:
+        sys.exit(str(error))
+    except ssl.SSLCertVerificationError:
+        sys.exit("TLS certificate untrusted. Check the Studio certificate and Python CA bundle.")
+    except FileNotFoundError:
+        sys.exit(f"Check that {args.client} is on PATH and the configuration directory is available.")
+    except (OSError, http.client.HTTPException, subprocess.SubprocessError) as error:
+        sys.exit(f"{type(error).__name__} during {args.action}. Check client, permissions and network.")
+    except (ValueError, TypeError, KeyError):
+        sys.exit("Check the MCP inventory and trusted Studio HTTPS origin (no path, query or credentials).")
+
+
+if __name__ == "__main__":
+    main()

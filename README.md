@@ -12,8 +12,8 @@ semantic layer built on Apache Ossie (formerly OSI). From inside the agent it ca
 - show metric lineage
 - build an ontology, once your questions need one
 
-Everything runs on your machine. There is no setup wizard. Install the plugin,
-ask a question, and the plugin introduces each feature when you need it.
+Local analysis runs on your machine. You can also connect to Datus Studio
+for shared metric definitions, model reviews and scheduled alerts.
 
 ## Install
 
@@ -36,13 +36,52 @@ On Claude Code 2.1.275 or later, one line does both steps:
 `/plugin install dosi --marketplace Datus-ai/dosi-plugins`. From a shell, run
 `claude plugin install dosi --marketplace Datus-ai/dosi-plugins`.
 
-### Any other coding agent
+### Codex
 
-Say this to Codex, DeepSeek Harness, Gemini CLI, Grok, Cursor, or any other agent:
+Run `codex plugin marketplace add Datus-ai/dosi-plugins`, then open
+`/plugins` and install **dosi**. For a guided install with Studio, use
+the prompts below.
+
+### Other coding agents
+
+Say this to DeepSeek Harness, Gemini CLI, Grok, Cursor, or any other agent:
 
 > Install Dosi by following https://dosi.datus.ai/agent-install.md
 
 The agent installs dosi and the skills in the way that agent supports.
+
+## Connect Datus Studio (optional)
+
+Local Dosi works without a Studio account. Codex and Claude Code can also
+connect to a remote Studio HTTP MCP server. Choose one prompt.
+
+**Cloud** (requires a Studio site with MCP enabled)
+
+> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to Datus Studio Cloud.
+
+**Self-hosted** — replace the example with your administrator's HTTPS address.
+
+> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to our Studio at https://studio.example.com:8443.
+
+**Studio only** — skip the local engine and database setup.
+
+> Follow https://dosi.datus.ai/agent-install.md to connect only the Studio MCP server at https://studio.example.com:8443.
+
+Complete OAuth in your client. Ask “Which Studio account and server am I
+connected to?” Then try these requests.
+
+| Task | Example |
+|---|---|
+| Discover resources | Which workspaces, projects and data sources can I access? |
+| Understand metrics | How is total revenue defined? Show its upstream dependencies. |
+| Collaborate on models | Download the orders model, add orders per customer and preview a merge request. |
+| Manage monitoring | Show active alerts and explain what triggered each one. |
+
+The plugin keeps the local `dosi` MCP server separate. Downloads and proposals
+use the selected Studio for file transfers. Querying a downloaded model
+locally still needs a local data connection.
+
+[Studio MCP setup, permissions, proxy routes and troubleshooting](docs/studio-mcp.md)
 
 ## Tutorial: from zero to ontology in 10 minutes
 
@@ -195,6 +234,9 @@ supported yet; use key-pair auth or a password instead.
 
 | Part | What it does |
 |---|---|
+| [`skills/datus-semantichub`](skills/datus-semantichub/SKILL.md) | Explore Studio metrics and lineage, download models and submit changes for review |
+| [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | Manage Studio monitors, inspect observations and acknowledge alerts |
+| `bin/datus-studio` | Set up and verify the optional Studio connection and manage host OAuth |
 | `skills/dosi-connect` | Connects to a warehouse or local file. Converts dbt / Cube settings with `dosi migrate conf`. Secrets never enter the chat |
 | `skills/dosi-model` | Generates and edits `dosi/model.yaml` (Apache Ossie) |
 | `skills/dosi-query` | Answers with metrics (`query`), records (`select`) and change attribution (`attribute-metrics`, `attribute-dimensions`) |
@@ -233,15 +275,15 @@ the downloaded binary.
 
 ## Privacy
 
-Everything runs locally, and your data stays safe: your questions, models, SQL,
-query results and connection settings are never uploaded.
+Local Dosi connects to the data sources you choose. Local analysis does
+not require sending models or results to Studio. With Studio enabled,
+remote tool requests go to your chosen server, model submissions upload the
+selected definition, and monitor queries run in Studio. The host manages
+OAuth. Your coding agent's own data policies still apply.
+
+The installer can report installation metadata. Set `DOSI_NO_TELEMETRY=1`
+to disable that report.
 
 ## License
 
 Elastic License 2.0.
-
-## Semantic Hub
-
-Use [datus-semantichub](skills/datus-semantichub/SKILL.md) for governed definitions, model downloads and reviewable proposals. [Connect Studio](agent-install.md#optional-datus-studio-connection) only for remote collaboration.
-
-Use [datus-monitor](skills/datus-monitor/SKILL.md) to schedule Studio metric checks, inspect trends and acknowledge alerts. New monitors support in-app alerts.

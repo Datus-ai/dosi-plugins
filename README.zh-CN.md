@@ -12,7 +12,7 @@
 - 展示指标血缘
 - 在问题需要时构建 ontology
 
-一切都在你的机器上运行，没有配置向导。装好插件直接提问，插件会在你需要时逐步介绍各项功能。
+本地分析在你的机器上运行。你也可以连接 Datus Studio，与团队共享指标定义、提交模型审核、配置监控和告警。
 
 ## 安装
 
@@ -33,13 +33,49 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 `/plugin install dosi --marketplace Datus-ai/dosi-plugins`。在 shell 中则运行
 `claude plugin install dosi --marketplace Datus-ai/dosi-plugins`。
 
+### Codex
+
+运行 `codex plugin marketplace add Datus-ai/dosi-plugins`，然后打开
+`/plugins` 安装 **dosi**。如需同时连接 Studio，可直接使用下方的安装提示词。
+
 ### 其他编程智能体
 
-对 Codex、DeepSeek Harness、Gemini CLI、Grok、Cursor 或其他任何智能体说：
+对 DeepSeek Harness、Gemini CLI、Grok、Cursor 或其他任何智能体说：
 
 > 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi
 
 智能体会以它支持的方式安装 dosi 和各个 skill。
+
+## 连接 Datus Studio（可选）
+
+使用本地 Dosi 无需 Studio 账号。Codex 和 Claude Code 还可以通过 HTTP MCP
+连接远程 Studio。根据需要，任选一句发给智能体。
+
+**使用公有云**（需要站点已开通 MCP）
+
+> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接 Datus Studio 公有云。
+
+**使用企业私有化部署**（请将示例地址换成管理员提供的 HTTPS 地址）
+
+> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接公司的 Studio，地址为 https://studio.example.com:8443
+
+**只连接 Studio**（跳过本地引擎安装和数据库配置）
+
+> 按照 https://dosi.datus.ai/agent-install.md 只连接 Studio MCP，地址为 https://studio.example.com:8443
+
+在客户端完成 OAuth 授权后，先问“我连接的是哪个 Studio 站点和账号？”，然后试试以下用法。
+
+| 场景 | 示例 |
+|---|---|
+| 发现资源 | 我能访问哪些工作区、项目和数据源？ |
+| 理解指标 | 总营收是怎么算的？给我看它依赖的上游表和字段。 |
+| 模型协作 | 拉取 orders 模型，增加人均下单次数指标，预览合并请求。 |
+| 监控告警 | 现在有哪些未处理的告警？分别是怎么触发的？ |
+
+本地 `dosi` MCP 与 Studio 连接独立运行。拉取和提交模型时，文件在本机与所选 Studio
+之间传输。要在本地查询下载的模型，还需要配置本地数据连接。
+
+[查看 Studio MCP 安装、权限、代理路由和排错指南](docs/studio-mcp.zh-CN.md)
 
 ## 教程：10 分钟从零到 ontology
 
@@ -166,6 +202,9 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 
 | 组件 | 作用 |
 |---|---|
+| [`skills/datus-semantichub`](skills/datus-semantichub/SKILL.md) | 查看 Studio 指标和血缘，下载模型，提交变更审核 |
+| [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | 管理 Studio 监控，查看观测值，确认告警 |
+| `bin/datus-studio` | 配置并检查 Studio 连接，调用客户端管理 OAuth 授权 |
 | `skills/dosi-connect` | 连接数仓或本地文件。用 `dosi migrate conf` 转换 dbt / Cube 配置。密钥不会进入对话 |
 | `skills/dosi-model` | 生成和编辑 `dosi/model.yaml`（Apache Ossie） |
 | `skills/dosi-query` | 用指标（`query`）、明细记录（`select`）和变化归因（`attribute-metrics`、`attribute-dimensions`）回答问题 |
@@ -203,14 +242,12 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 
 ## 隐私
 
-一切都在本地运行，你的数据是安全的：问题、模型、SQL、查询结果和连接信息都不会上传。
+本地 Dosi 连接你指定的数据源。仅使用本地分析功能时，无需向 Studio 发送模型或查询结果。
+连接 Studio 后，远程工具请求会发送到所选站点，提交模型时会上传所选定义，监控查询由
+Studio 执行。OAuth 凭据由客户端管理。编程智能体自身的数据处理规则仍然适用。
+
+安装器可能会报告安装信息，可设置 `DOSI_NO_TELEMETRY=1` 关闭安装上报。
 
 ## 许可证
 
 Elastic License 2.0。
-
-## Semantic Hub
-
-使用 [datus-semantichub](skills/datus-semantichub/SKILL.md) 查口径、拉取模型和提交审核。仅在远程协作时需要[连接 Studio](agent-install.md#optional-datus-studio-connection)。
-
-使用 [datus-monitor](skills/datus-monitor/SKILL.md) 配置 Studio 指标监控、查看趋势和确认告警。新建监控支持站内告警。

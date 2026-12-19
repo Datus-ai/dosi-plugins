@@ -28,17 +28,31 @@ def check(ok, code):
 
 
 def origin():
+    check(not CONFIG.is_symlink(), "UNTRUSTED_INSTALL")
     if not CONFIG.exists():
         return PUBLIC
-    check(not CONFIG.is_symlink() and CONFIG.stat().st_uid == os.getuid()
+    check(CONFIG.is_file() and CONFIG.stat().st_uid == os.getuid()
           and not CONFIG.stat().st_mode & 0o022, "UNTRUSTED_INSTALL")
     return validate_origin(CONFIG.read_text().strip())
 
 
 def validate_origin(value):
-    check(re.fullmatch(r"https://[A-Za-z0-9.-]+(?::[0-9]+)?", value)
-          and urlsplit(value).hostname, "UNTRUSTED_INSTALL")
-    return value
+    match = re.fullmatch(r"https://([A-Za-z0-9.-]+)(?::([0-9]{1,5}))?", value)
+    check(match and all(re.fullmatch(r"[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?", label)
+                        for label in match[1].split(".")), "UNTRUSTED_INSTALL")
+    port = int(match[2] or 443)
+    check(0 < port <= 65535, "UNTRUSTED_INSTALL")
+    return "https://" + match[1].lower() + (f":{port}" if port != 443 else "")
+
+
+def install_origin(value):
+    """Publish once, without replacing a concurrent installer or existing host."""
+    data = validate_origin(value).encode()
+    CONFIG.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(dir=CONFIG.parent) as temp:
+        temp.write(data)
+        temp.flush()
+        os.link(temp.name, CONFIG)
 
 
 def digest(data):
@@ -106,7 +120,11 @@ def checked_origin(args):
 
 
 def connection(args, timeout):
-    endpoint = urlsplit(checked_origin(args)).netloc
+    return https_connection(checked_origin(args), timeout)
+
+
+def https_connection(address, timeout):
+    endpoint = urlsplit(address).netloc
     context = ssl.create_default_context()
     # Some macOS Python installations ship without a populated CA bundle.
     # Respect an explicitly configured trust store, even when it is empty.
