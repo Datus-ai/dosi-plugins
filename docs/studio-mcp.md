@@ -25,7 +25,7 @@ HTTPS address. Use `--client claude` or `--client codex` throughout.
 | Destination | Codex | Claude Code |
 |---|---|---|
 | Cloud | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
-| Self-hosted | `bin/datus-studio setup --client codex --studio-url https://studio.example.org:8443` | `bin/datus-studio setup --client claude --studio-url https://studio.example.org:8443` |
+| Self-hosted | `bin/datus-studio setup --client codex --studio-url https://datus.example.com:8443` | `bin/datus-studio setup --client claude --studio-url https://datus.example.com:8443` |
 
 Cloud uses `https://studio.datus.ai`. Setup also accepts the exact HTTPS
 endpoint ending in `/mcp`. It checks discovery, reuses an existing matching
@@ -71,7 +71,7 @@ change alerts even when scheduling is paused. New monitors use in-app alerts.
 
 ## Self-hosted deployment checklist
 
-- Give Studio a dedicated HTTPS origin such as `https://studio.example.org:8443`.
+- Give Studio a dedicated HTTPS origin such as `https://datus.example.com:8443`.
   Configure the server's `SITE_ORIGIN` to match and provision its required
   internal service secret on the server. Preserve the external Host including
   any non-default port. Custom prefixes like `/company/mcp` are unsupported.

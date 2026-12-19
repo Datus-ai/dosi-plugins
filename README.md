@@ -61,11 +61,11 @@ connect to a remote Studio HTTP MCP server. Choose one prompt.
 
 **Self-hosted** — replace the example with your administrator's HTTPS address.
 
-> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to our Studio at https://studio.example.com:8443.
+> Follow https://dosi.datus.ai/agent-install.md to install Dosi and connect to our Studio at https://datus.example.com:8443.
 
 **Studio only** — skip the local engine and database setup.
 
-> Follow https://dosi.datus.ai/agent-install.md to connect only the Studio MCP server at https://studio.example.com:8443.
+> Follow https://dosi.datus.ai/agent-install.md to connect only the Studio MCP server at https://datus.example.com:8443.
 
 Complete OAuth in your client. Ask “Which Studio account and server am I
 connected to?” Then try these requests.

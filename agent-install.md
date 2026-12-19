@@ -17,7 +17,7 @@ Datus Studio connects to a remote HTTP MCP server and uses the host's OAuth.
 |---|---|---|
 | Local Dosi (default) | "Install Dosi" | 1–5 only. No Studio registration or login. |
 | Dosi + Studio Cloud | "Install Dosi and connect to Datus Studio Cloud" | 1–4, Studio setup with `--cloud`, then 5. |
-| Dosi + private Studio | "Install Dosi and connect to https://studio.example.com:8443" | 1–4, Studio setup with `--studio-url` and that administrator-approved HTTPS address, then 5. |
+| Dosi + private Studio | "Install Dosi and connect to https://datus.example.com:8443" | 1–4, Studio setup with `--studio-url` and that administrator-approved HTTPS address, then 5. |
 | Studio MCP only | "Just connect Studio MCP" | 1, Studio setup and 5 only. Skip plugin, engine, project and warehouse setup. |
 
 A request to connect Studio without installing Dosi also means Studio MCP only.
@@ -162,7 +162,7 @@ Check that the command succeeds before continuing to login or verification.
 # Cloud
 bin/datus-studio setup --client codex --cloud
 # OR self-hosted
-bin/datus-studio setup --client codex --studio-url https://studio.example.com:8443
+bin/datus-studio setup --client codex --studio-url https://datus.example.com:8443
 ```
 
 Setup checks HTTPS discovery and the host registration, reuses an exact

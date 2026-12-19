@@ -57,11 +57,11 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 
 **使用企业私有化部署**（请将示例地址换成管理员提供的 HTTPS 地址）
 
-> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接公司的 Studio，地址为 https://studio.example.com:8443
+> 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi，并连接公司的 Studio，地址为 https://datus.example.com:8443
 
 **只连接 Studio**（跳过本地引擎安装和数据库配置）
 
-> 按照 https://dosi.datus.ai/agent-install.md 只连接 Studio MCP，地址为 https://studio.example.com:8443
+> 按照 https://dosi.datus.ai/agent-install.md 只连接 Studio MCP，地址为 https://datus.example.com:8443
 
 在客户端完成 OAuth 授权后，先问“我连接的是哪个 Studio 站点和账号？”，然后试试以下用法。
 

@@ -23,7 +23,7 @@ cd "$HOME/.local/share/dosi-plugins"
 | 部署方式 | Codex | Claude Code |
 |---|---|---|
 | 公有云 | `bin/datus-studio setup --client codex --cloud` | `bin/datus-studio setup --client claude --cloud` |
-| 私有化 | `bin/datus-studio setup --client codex --studio-url https://studio.example.org:8443` | `bin/datus-studio setup --client claude --studio-url https://studio.example.org:8443` |
+| 私有化 | `bin/datus-studio setup --client codex --studio-url https://datus.example.com:8443` | `bin/datus-studio setup --client claude --studio-url https://datus.example.com:8443` |
 
 公有云使用 `https://studio.datus.ai`。安装命令也接受以 `/mcp` 结尾的完整 HTTPS 地址。
 它会检查服务发现，复用地址相同的连接，或在用户范围内注册 `datus`，再将不含 `/mcp` 的
@@ -63,7 +63,7 @@ Studio 仍会检查具体资源的访问权限。搜索指标需要 `hub.read`�
 
 ## 私有化部署检查清单
 
-- 为 Studio 分配独立的 HTTPS 站点，例如 `https://studio.example.org:8443`。
+- 为 Studio 分配独立的 HTTPS 站点，例如 `https://datus.example.com:8443`。
   将服务端 `SITE_ORIGIN` 配置为相同地址，并在服务端配置所需的内部服务密钥。
   反向代理应保留外部 Host 和非默认端口。当前不支持 `/company/mcp` 这样的自定义路径前缀。
 - 在同一站点转发下列路由，保留 Authorization 和认证响应头、请求体及请求方法。
