@@ -1,6 +1,6 @@
 {
   "name": "dosi",
-  "description": "Dosi semantic layer for coding agents: connect a warehouse, build an Apache Ossie model with governed metrics, answer questions through it, see lineage. Runs fully local.",
+  "description": "Dosi semantic layer for coding agents: connect a warehouse, build an Apache Ossie model with governed metrics, answer questions through it, see lineage. Runs locally with optional Datus Studio MCP connectivity.",
   "keywords": [
     "semantic-layer",
     "metrics",

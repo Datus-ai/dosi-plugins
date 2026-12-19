@@ -4,13 +4,13 @@
     "name": "Datus AI"
   },
   "metadata": {
-    "description": "Dosi semantic layer plugins for coding agents: metrics, lineage and ontology over your warehouse, fully local."
+    "description": "Dosi semantic layer plugins for coding agents: metrics, lineage and ontology over your warehouse, with optional Datus Studio MCP connectivity."
   },
   "plugins": [
     {
       "name": "dosi",
       "source": "./",
-      "description": "Dosi semantic layer for Claude Code — metrics, lineage and ontology over your warehouse, fully local."
+      "description": "Dosi semantic layer for Claude Code — metrics, lineage and ontology over your warehouse, with optional Datus Studio MCP connectivity."
     }
   ]
 }

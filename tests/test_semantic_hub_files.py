@@ -32,6 +32,10 @@ class LocalHub(unittest.TestCase):
         user = patch.dict(os.environ, HOME=str(home))
         user.start()
         self.addCleanup(user.stop)
+        # transfer.CONFIG is resolved at import, before HOME is isolated.
+        config = patch.object(transfer, "CONFIG", home / ".config/dosi/datus_host")
+        config.start()
+        self.addCleanup(config.stop)
         self.args = dict(server=transfer.PUBLIC + "/mcp", userId="alice", modelUid="m",
                          modelPath="models/sales", localPath="dosi/models/sales.yml", transferId="permit")
         self.source = "# 销售\r\nname: sales\r\n".encode()
