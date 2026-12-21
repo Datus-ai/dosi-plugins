@@ -54,9 +54,9 @@ bin/datus-studio doctor --client codex
 | 预览本地变更，创建或更新合并请求。 | `hub.read`、`hub.mr.write`，下载规范化模型还需要 `hub.export` |
 | 列出我的监控，解释最近一条告警。 | `hub.monitor.read` |
 | 创建暂停监控、修改调度、手动执行一次或确认告警。 | `hub.monitor.read`、`hub.monitor.write` |
-| 有哪些可用的 Subagent 和 Decision？ | `artifacts.read` |
-| 请销售助手分析销售额下降的原因，再按区域拆解。 | `artifacts.read`、`subagent.ask` |
-| 用已发布的流失预警决策评估客户 C101，数据日期为 2026 年 11 月 30 日。 | `artifacts.read`、`decision.evaluate` |
+| 有哪些可用的 Subagent 和 Decision？ | `artifacts.access` |
+| 请销售助手分析销售额下降的原因，再按区域拆解。 | `artifacts.access` |
+| 用已发布的流失预警决策评估客户 C101，数据日期为 2026 年 11 月 30 日。 | `artifacts.access` |
 
 [已发布对象技能](../skills/datus-artifacts/SKILL.md)使用 Studio 当前发布版本，目录排除报告、大盘及其伴生 Subagent。
 新问题可能消耗 Datus Credits。续取答案沿用原有运行。缺少权限时请重新授权。
