@@ -204,6 +204,7 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 |---|---|
 | [`skills/datus-semantichub`](skills/datus-semantichub/SKILL.md) | 查看 Studio 指标和血缘，下载模型，提交变更审核 |
 | [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | 管理 Studio 监控，查看观测值，确认告警 |
+| [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | 查找已发布的 Subagent 和 Decision，连续追问或执行决策求值 |
 | `bin/datus-studio` | 配置并检查 Studio 连接，调用客户端管理 OAuth 授权 |
 | `skills/dosi-connect` | 连接数仓或本地文件。用 `dosi migrate conf` 转换 dbt / Cube 配置。密钥不会进入对话 |
 | `skills/dosi-model` | 生成和编辑 `dosi/model.yaml`（Apache Ossie） |
