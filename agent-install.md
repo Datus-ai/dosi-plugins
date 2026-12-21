@@ -181,6 +181,8 @@ Check the active project's MCP list for local overrides before using tools.
    Stop on mismatch. Check `context.read`, `hub.read` for Hub browsing,
    `hub.export` for downloads, `hub.mr.write` for proposals, and
    `hub.monitor.read` plus `hub.monitor.write` for monitor changes.
+   Published artifact discovery needs `artifacts.read`, Subagent turns and retrieval need
+   `subagent.ask`, and Decision schema access and evaluation need `decision.evaluate`.
    Request renewed consent for missing required grants. Never create an MR
    or run a monitor for verification. If the tool isn't available yet,
    report authorization as unverified.

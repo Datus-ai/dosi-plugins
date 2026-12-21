@@ -236,6 +236,7 @@ supported yet; use key-pair auth or a password instead.
 |---|---|
 | [`skills/datus-semantichub`](skills/datus-semantichub/SKILL.md) | Explore Studio metrics and lineage, download models and submit changes for review |
 | [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | Manage Studio monitors, inspect observations and acknowledge alerts |
+| [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | Discover published Subagents and Decisions, ask follow-ups and evaluate decisions |
 | `bin/datus-studio` | Set up and verify the optional Studio connection and manage host OAuth |
 | `skills/dosi-connect` | Connects to a warehouse or local file. Converts dbt / Cube settings with `dosi migrate conf`. Secrets never enter the chat |
 | `skills/dosi-model` | Generates and edits `dosi/model.yaml` (Apache Ossie) |
