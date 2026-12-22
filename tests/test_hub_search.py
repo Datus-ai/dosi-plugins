@@ -21,7 +21,10 @@ class HubSearch(unittest.TestCase):
         for example in (draft, reference):
             self.assertNotIn("q", example)
             self.assertNotIn("mode", example)
-        self.assertEqual(set(draft["similarTo"]), {"name", "description"})
+        self.assertEqual(set(draft["similarTo"]), {"name", "description", "subjectPath"})
+        folders = draft["similarTo"]["subjectPath"]
+        self.assertEqual(folders, ["销售分析", "销售明细", "收入"])
+        self.assertNotIn(draft["similarTo"]["name"], folders)
         self.assertEqual(set(reference["similarTo"]), {"metricPath"})
 
     def test_authoring_and_submission_link_to_the_same_guide(self):
