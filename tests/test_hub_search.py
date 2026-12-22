@@ -1,0 +1,34 @@
+import json
+from pathlib import Path
+import re
+import unittest
+
+
+SKILLS = Path(__file__).resolve().parents[1] / "skills"
+HUB = SKILLS / "datus-semantichub"
+
+
+class HubSearch(unittest.TestCase):
+    def test_discovery_examples_use_distinct_inputs(self):
+        guide = HUB / "references/explore-metrics.md"
+        body = guide.read_text().split("## Find metrics for reuse\n", 1)[1].split("\n## ", 1)[0]
+        query, draft, reference = [
+            json.loads(raw) for raw in re.findall(r"```json\n(.*?)\n```", body, re.S)
+        ]
+        self.assertEqual(query["mode"], "relevance")
+        self.assertTrue(query["q"])
+        self.assertNotIn("similarTo", query)
+        for example in (draft, reference):
+            self.assertNotIn("q", example)
+            self.assertNotIn("mode", example)
+        self.assertEqual(set(draft["similarTo"]), {"name", "description", "subjectPath"})
+        folders = draft["similarTo"]["subjectPath"]
+        self.assertEqual(folders, ["销售分析", "销售明细", "收入"])
+        self.assertNotIn(draft["similarTo"]["name"], folders)
+        self.assertEqual(set(reference["similarTo"]), {"metricPath"})
+
+    def test_authoring_and_submission_link_to_the_same_guide(self):
+        for path in (SKILLS / "dosi-model/SKILL.md", HUB / "references/push-metrics.md"):
+            link = re.search(r"\(([^)]+)#find-metrics-for-reuse\)", path.read_text())
+            self.assertIsNotNone(link)
+            self.assertEqual((path.parent / link[1]).resolve(), HUB / "references/explore-metrics.md")

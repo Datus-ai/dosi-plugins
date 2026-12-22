@@ -16,6 +16,58 @@ name may reflect permissions. Use search_metrics with the exact modelPath
 for the visible metrics of one model. Check canPull before pulling HEAD.
 For a specific history request, use list_semantic_model_versions.
 
+## Find metrics for reuse
+
+Use the authorized remote `search_metrics` tool. Choose one search per intent.
+Keep the user's explicit filters. Start with five candidates for discovery.
+For inventories or literal substrings use the existing lookup below.
+
+For a business question, supply concise terms from the request. Include a
+known abbreviation when useful. Use relevance for Chinese or English folder
+names too. It searches visible metric names, descriptions and business
+directories. Full metric names rank first, then a whole directory name,
+then partial matches. For example, "毛利" prioritizes the 毛利 folder over
+毛利率, and "pace" prioritizes pace over threshold_pace. "threshold hr"
+can find the threshold_hr folder.
+
+```json
+{"mode":"relevance","q":"支付 GMV","limit":5}
+```
+
+Before adding a Hub metric, check a proposed name and optional short business
+description. If known and supported by the tool schema, include subjectPath
+as an array of business directory names from the draft's subject_path.
+Exclude the metric leaf, and never substitute the model path or file path.
+Send only text intended for this Hub. Omit an empty description.
+Keep local-only work local. Never send model contents, SQL or credentials as
+search terms.
+
+```json
+{"similarTo":{"name":"paid_amount","description":"按支付成功时间统计订单实付金额","subjectPath":["销售分析","销售明细","收入"]},"limit":5}
+```
+
+For alternatives to a known Hub metric, supply its exact path. The source
+metric is excluded from results. Filters such as modelPath apply to candidates.
+
+```json
+{"similarTo":{"metricPath":"sales/orders/paid_gmv"},"limit":5}
+```
+
+Omit both q and mode with similarTo. On servers whose advertised schema
+lacks these options, use a short literal q and explain the limited coverage.
+Honor permission errors. An empty result only means no visible text match
+under the chosen filters.
+
+Use match.matchedFields and match.matchedTerms to explain suggestions.
+A subjectPath hit identifies a matching business directory. Folder overlap
+alone is weak evidence, even for the exact same folder. Only similarTo
+returns match.textSimilarity (0–1). Even 1 can reflect a
+name alone. Use get_metric for the strongest candidates and compare calculation,
+population, filters, time basis, grain, units and visible data source. Flag
+partial definitions. Recommend reuse when supported, or explain the differences.
+Never infer identity from a score, copy a UID, automatically pull a model or
+block submission because of a text match.
+
 ## Metrics
 
 1. Use get_metric_tree with optional folderPath. Depth defaults to one.

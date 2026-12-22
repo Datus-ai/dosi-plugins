@@ -49,6 +49,10 @@ path, including for CLI equivalents below. For authentication or network
 errors use dosi-connect then retry the original question. Check table and
 column incompatibilities with the user before changing a definition.
 
+When the task involves Semantic Hub and its authorized search tool is
+available, [check for reusable metrics](../datus-semantichub/references/explore-metrics.md#find-metrics-for-reuse)
+before creating a metric. Keep local-only tasks independent of Studio.
+
 Before editing metrics in an existing model, read
 [Metric lifecycle](references/metric-lifecycle.md). Record the starting
 state and check downstream uses before changing or removing a definition.
