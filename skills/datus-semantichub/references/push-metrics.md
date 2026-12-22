@@ -21,6 +21,11 @@ compare all three versions and explicitly confirm resynchronization. Use
 base null only for an explicitly new independent model, including updates
 before its first merge. Preserve model and metric UIDs.
 
+For newly added metrics, check for [reuse candidates](explore-metrics.md#find-metrics-for-reuse)
+before staging if the current draft has not already been checked. Summarize
+plausible overlaps in the preview. This advice does not change validation,
+identity, binding choices or submission approvals. Skip binding-only changes.
+
 ## Choose the binding before upload
 
 For an existing model, use `{"mode":"inherit"}` for additions, edits and
