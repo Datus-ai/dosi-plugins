@@ -18,55 +18,92 @@ For a specific history request, use list_semantic_model_versions.
 
 ## Find metrics for reuse
 
-Use the authorized remote `search_metrics` tool. Choose one search per intent.
-Keep the user's explicit filters. Start with five candidates for discovery.
-For inventories or literal substrings use the existing lookup below.
+Use the authorized remote `search_metrics` tool. For a lookup, choose the
+search that fits the question. For a proposed Hub addition, run both
+searches below before writing any definition. Keep the proposal in memory.
+Search across visible models unless the user specified filters. Send only
+business text intended for this Hub. Never send YAML, SQL, credentials or
+local-only material as search terms.
 
-For a business question, supply concise terms from the request. Include a
-known abbreviation when useful. Use relevance for Chinese or English folder
-names too. It searches visible metric names, descriptions and business
-directories. Full metric names rank first, then a whole directory name,
-then partial matches. For example, "毛利" prioritizes the 毛利 folder over
-毛利率, and "pace" prioritizes pace over threshold_pace. "threshold hr"
-can find the threshold_hr folder.
+### Search before proposing a new metric
+
+1. **Search the business intent.** Use concise terms from the request and
+   a known abbreviation when useful. Include relevant folder names. Full
+   metric names rank first, then whole folder names. For example, "毛利"
+   prioritizes the 毛利 folder over 毛利率, and "threshold hr" can find
+   threshold_hr. Start with five candidates.
 
 ```json
-{"mode":"relevance","q":"支付 GMV","limit":5}
+{"mode":"relevance","q":"支付金额 GMV","limit":5}
 ```
 
-Before adding a Hub metric, check a proposed name and optional short business
-description. If known and supported by the tool schema, include subjectPath
-as an array of business directory names from the draft's subject_path.
-Exclude the metric leaf, and never substitute the model path or file path.
-Send only text intended for this Hub. Omit an empty description.
-Keep local-only work local. Never send model contents, SQL or credentials as
-search terms.
+2. **Check the proposed definition.** Make a separate call with a tentative
+   name, an optional short description and, when known and supported,
+   `subjectPath` from the draft's `subject_path`. Use business directory
+   segments only. Exclude the metric leaf, model path and file path.
+   Omit empty descriptions. Leave unconfirmed business rules open.
 
 ```json
 {"similarTo":{"name":"paid_amount","description":"按支付成功时间统计订单实付金额","subjectPath":["销售分析","销售明细","收入"]},"limit":5}
 ```
 
-For alternatives to a known Hub metric, supply its exact path. The source
-metric is excluded from results. Filters such as modelPath apply to candidates.
+For a separate lookup of alternatives to an existing metric, use its
+exact path. This excludes the reference itself. Filters such as modelPath
+apply to candidates.
 
 ```json
 {"similarTo":{"metricPath":"sales/orders/paid_gmv"},"limit":5}
 ```
 
-Omit both q and mode with similarTo. On servers whose advertised schema
-lacks these options, use a short literal q and explain the limited coverage.
-Honor permission errors. An empty result only means no visible text match
-under the chosen filters.
+Omit both q and mode with similarTo. If the server lacks a search mode,
+use a short literal q for that lookup and disclose limited coverage.
+An empty result means only that no visible text matched the filters.
+If search is unavailable, denied or incomplete, explain the gap and offer
+to retry or proceed with limited information in the same decision below.
+Never bypass permissions or report a failed search as a clean check.
 
-Use match.matchedFields and match.matchedTerms to explain suggestions.
-A subjectPath hit identifies a matching business directory. Folder overlap
-alone is weak evidence, even for the exact same folder. Only similarTo
-returns match.textSimilarity (0–1). Even 1 can reflect a
-name alone. Use get_metric for the strongest candidates and compare calculation,
-population, filters, time basis, grain, units and visible data source. Flag
-partial definitions. Recommend reuse when supported, or explain the differences.
-Never infer identity from a score, copy a UID, automatically pull a model or
-block submission because of a text match.
+### Compare definitions and recommend a choice
+
+Combine both result sets by exact `metricPath`. Check pending additions
+in the same file or batch for overlap too. Use `get_metric` for the strongest
+visible candidates and `get_metric_lineage` when dependencies matter.
+Compare population, calculation, filters, time basis, grain, units and
+visible data source. Flag partial definitions. Ask about missing facts
+that would change the recommendation, such as how to handle refunds.
+
+Show the closest paths, what each measures, key differences and one
+recommendation in the user's language. Use `match.matchedFields` and
+`match.matchedTerms` as clues. Folder overlap is weak evidence. Only
+`similarTo` returns `match.textSimilarity` (0–1), and even 1 can reflect
+a name alone. Never infer identity, copy a UID, pull automatically or
+reject a proposal solely on a text score.
+
+Prefer the first option that meets the need.
+
+| Choice | When it fits | Action after the user chooses |
+| --- | --- | --- |
+| Reuse | An existing definition already matches | Use the existing metric without adding a definition. |
+| Filter or group | The difference is a supported dimension, filter or time grain | Apply it at query time. For example, filter sales by region for East China sales. |
+| Derive | A recurring calculation can build on available metrics in the selected model | Add only the agreed derivation. Verify dependencies first. |
+| Create independently | A distinct business definition is needed or no suitable candidate is visible | Confirm the intended meaning. Document how it differs from any close alternative. |
+
+### Wait before writing
+
+Offer the applicable choices and cancellation. Even with no matches, show
+the proposed scope and ask whether to create it. Wait for the user's explicit
+choice after the recommendation. The initial request to create, a tool
+permission or silence does not settle this decision. If no answer is possible,
+return the recommendation and stop before writing or staging.
+
+If the user still chooses a separate definition, respect that choice and
+capture the reason for coexistence when known. For example, a team may
+need both order-date sales and settlement-date sales.
+
+For a batch, group the recommendations by action, identify each metric
+and ask once for the plan. Write only approved additions. Leave unresolved
+items untouched. Respect decisions already made for the same proposal.
+Revisit only additions whose meaning, scope or relevant evidence changed.
+A decision to add a metric does not authorize an upload or MR submission.
 
 ## Metrics
 

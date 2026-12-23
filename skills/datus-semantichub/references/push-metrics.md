@@ -21,10 +21,19 @@ compare all three versions and explicitly confirm resynchronization. Use
 base null only for an explicitly new independent model, including updates
 before its first merge. Preserve model and metric UIDs.
 
-For newly added metrics, check for [reuse candidates](explore-metrics.md#find-metrics-for-reuse)
-before staging if the current draft has not already been checked. Summarize
-plausible overlaps in the preview. This advice does not change validation,
-identity, binding choices or submission approvals. Skip binding-only changes.
+Before staging a new or updated proposal, identify all additions against the
+baseline, including copies, derived metrics and metrics in a new model.
+Complete the [reuse decision](explore-metrics.md#find-metrics-for-reuse)
+for each addition missing an informed choice, including drafts written
+elsewhere. A search alone is insufficient. Carry forward decisions for
+unchanged additions. Skip this step for binding-only changes and edits
+with no additions.
+
+If any addition is undecided, pause the whole file. If the user chooses
+reuse or cancels, preserve their edits and resolve the file contents with
+them before staging. Include relevant alternatives and the reason for
+distinct definitions in the preview summary. Keep binding choices and
+explicit approval of the final MR preview separate.
 
 ## Choose the binding before upload
 

@@ -18,6 +18,10 @@ class HubSearch(unittest.TestCase):
         self.assertEqual(query["mode"], "relevance")
         self.assertTrue(query["q"])
         self.assertNotIn("similarTo", query)
+        for example in (query, draft):
+            self.assertEqual(example["limit"], 5)
+            self.assertNotIn("modelPath", example)
+            self.assertNotIn("datasourceId", example)
         for example in (draft, reference):
             self.assertNotIn("q", example)
             self.assertNotIn("mode", example)
@@ -28,7 +32,16 @@ class HubSearch(unittest.TestCase):
         self.assertEqual(set(reference["similarTo"]), {"metricPath"})
 
     def test_authoring_and_submission_link_to_the_same_guide(self):
-        for path in (SKILLS / "dosi-model/SKILL.md", HUB / "references/push-metrics.md"):
-            link = re.search(r"\(([^)]+)#find-metrics-for-reuse\)", path.read_text())
-            self.assertIsNotNone(link)
-            self.assertEqual((path.parent / link[1]).resolve(), HUB / "references/explore-metrics.md")
+        model = SKILLS / "dosi-model"
+        for path in (
+            HUB / "SKILL.md",
+            model / "SKILL.md",
+            model / "references/metric-lifecycle.md",
+            HUB / "references/push-metrics.md",
+        ):
+            with self.subTest(path=path):
+                link = re.search(r"\(([^)]+)#find-metrics-for-reuse\)", path.read_text())
+                self.assertIsNotNone(link)
+                self.assertEqual(
+                    (path.parent / link[1]).resolve(), HUB / "references/explore-metrics.md"
+                )
