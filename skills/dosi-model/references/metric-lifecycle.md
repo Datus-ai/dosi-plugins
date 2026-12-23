@@ -17,6 +17,12 @@ metric. State what you could check and what remains unknown.
 
 ## Choose the operation
 
+For Hub additions, follow the [reuse decision](../../datus-semantichub/references/explore-metrics.md#find-metrics-for-reuse)
+before editing. This includes copies, derived metrics and a second definition
+kept alongside the original. A correction, rename or move of the same
+metric follows the existing identity and downstream checks. Never change
+an existing metric to satisfy a new request without authorization.
+
 | Intent | How to edit |
 | --- | --- |
 | Add or copy | Give the new metric a distinct name and business definition. Reuse existing measures where appropriate. A copy has its own identity. |

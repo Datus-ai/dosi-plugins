@@ -49,9 +49,16 @@ path, including for CLI equivalents below. For authentication or network
 errors use dosi-connect then retry the original question. Check table and
 column incompatibilities with the user before changing a definition.
 
-When the task involves Semantic Hub and its authorized search tool is
-available, [check for reusable metrics](../datus-semantichub/references/explore-metrics.md#find-metrics-for-reuse)
-before creating a metric. Keep local-only tasks independent of Studio.
+## Decide before adding Hub metrics
+
+For Semantic Hub work, including pulled models and new models intended for
+the Hub, follow the [reuse decision](../datus-semantichub/references/explore-metrics.md#find-metrics-for-reuse)
+for each proposed addition, copy or derived metric. Search by business
+intent, check the in-memory proposal, recommend an option and **wait for
+the user's decision before writing any new metric definition**. This also
+applies to trial files, placeholders and metrics needed by a report or
+query. If working in the background, return unresolved choices to the main
+conversation without writing them. Keep local-only work local.
 
 Before editing metrics in an existing model, read
 [Metric lifecycle](references/metric-lifecycle.md). Record the starting
@@ -62,7 +69,8 @@ For a Hub model, also follow
 ## Tools
 
 - Before a model exists, every model tool answers `no_model`.
-  That is expected: write the model, do not retry or restart.
+  Do not retry or restart. Plan the model and apply the Hub decision
+  before writing any new Hub metrics.
 - **The warehouse**: dosi runs only the model's own queries. Tables,
   columns, sample rows and code values come from the user's own database
   client: read [references/warehouse-clients.md](references/warehouse-clients.md)
@@ -121,10 +129,11 @@ on. Batch questions into few queries.
   rolling, period over period with `window`) → compositions over those.
   Never compute a rank or score inside a dataset's SQL.
 
-**4. Write** the chosen file layer by layer, saving after each layer so
-validation catches problems early. Use the file editor; never generate or
-patch the model with a script. Names are snake_case; every metric gets a
-description of what the number means.
+**4. Write.** For Hub additions, write only the new definitions the user
+selected after the reuse check. Edit the chosen file layer by layer, saving
+after each layer so validation catches problems early. Use the file editor.
+Never generate or patch the model with a script. Use snake_case names and
+describe what each metric measures.
 
 A derived metric (`derive` filter or compose) also needs its expansion as
 the core `expression`. Do not work it out by hand: write any aggregate over
@@ -160,8 +169,8 @@ original question with the dosi-query skill, if there was one.
 
 ## Changing an existing model
 
-- **Adding a table or metric**: read the relevant part of the model, add it
-  in the same layered way, validate, check the new output.
+- **Adding a table or metric**: read the relevant part of the model
+  and follow the same design, decision, write and validation steps.
 - **Trying a different definition**: use a fresh copy under `dosi/build/`,
   query that file explicitly and label the comparison as a trial. Remove
   only the copy you created. Ask if the user's intent to persist the change
