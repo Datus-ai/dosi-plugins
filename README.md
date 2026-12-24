@@ -194,8 +194,9 @@ In Claude Code the plugin also draws its own interface. None of it changes
 what Claude reads, and every step above works the same without it.
 
 - **Status line**: the live state of the project, for example
-  `dosi · duckdb:local · 3 ds · 8 metrics · ontology 3`. It updates after
-  every dosi command and every edit to `dosi/*.yaml`.
+  `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`. It updates after
+  every dosi command and every edit to `dosi/*.yaml`, and stays empty in a
+  project with no connection and no model.
 - **`/dosi`**: the connection, the model file and whether it validates,
   counts of datasets, metrics and dimensions, the ontology, and the next
   step. `/dosi metrics` lists every metric with its description.
