@@ -87,6 +87,32 @@ def targets(payload, project):
     )
 
 
+def state_dir():
+    return Path(os.environ.get("DOSI_MODEL_STATE_DIR") or (Path(tempfile.gettempdir()) / "dosi-model-state"))
+
+
+def state_key(project):
+    return hashlib.sha256(str(project).encode()).hexdigest()
+
+
+def upgrade_report(project):
+    """Where model-upgrade.py leaves its report on an automatic install."""
+    return state_dir() / (state_key(project) + ".upgrade.json")
+
+
+def upgrade_notice(project):
+    """What an automatic dosi install did to the model files, told once."""
+    pending = upgrade_report(project)
+    try:
+        report = pending.read_text()
+        pending.unlink()
+    except OSError:
+        return ""
+    return ("The plugin replaced a dosi release it no longer supports, and the new one rewrote this project's "
+            "model files in its format. Tell the user, following \"Model files in an older format\" in the "
+            f"dosi-upgrade skill. Report: {report}")
+
+
 def signature(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -95,10 +121,9 @@ def main():
     payload = json.load(sys.stdin)
     project = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
     after = "--after" in sys.argv
-    cache_dir = Path(os.environ.get("DOSI_MODEL_STATE_DIR") or (Path(tempfile.gettempdir()) / "dosi-model-state"))
+    cache_dir = state_dir()
     cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    key = hashlib.sha256(str(project).encode()).hexdigest()
-    cache_file = cache_dir / (key + ".json")
+    cache_file = cache_dir / (state_key(project) + ".json")
     try:
         cache = json.loads(cache_file.read_text())
     except (OSError, ValueError):
@@ -162,11 +187,16 @@ def main():
     with tempfile.NamedTemporaryFile(mode="w", dir=cache_dir, delete=False) as tmp:
         json.dump(cache, tmp)
     os.replace(tmp.name, cache_file)
+    messages = []
     if problems:
-        message = "Model validation found errors; read the file to repair them:\n" + "\n".join(problems)
-        if after:
-            print(message, file=sys.stderr)
-            return 2
+        messages.append("Model validation found errors; read the file to repair them:\n" + "\n".join(problems))
+    if after and messages:
+        print(messages[0], file=sys.stderr)
+        return 2
+    if not after and (notice := upgrade_notice(project)):
+        messages.append(notice)
+    if messages:
+        message = "\n".join(messages)
         print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}}))
     elif after:
         # validate-on-edit.sh reads these and checks the documents together;

@@ -245,7 +245,7 @@ supported yet; use key-pair auth or a password instead.
 | `skills/dosi-view` | Shows metric lineage and the ontology graph, in the chat and as a local HTML page |
 | `skills/dosi-ontology` | Builds `dosi/ontology.yaml` and answers questions by business concept |
 | `skills/dosi-decision` | Writes decisions over the metrics, compares their versions, puts them into production and reviews how they turned out |
-| `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask |
+| `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask. If the release changes the model file format, it checks your files first, backs them up and shows what changed |
 | `agents/dosi-modeler`, `agents/dosi-ontologist` | Run modeling or ontology building in the background, when you ask for that |
 | `hooks/` | Installs the newest dosi release, validates every model edit, blocks reads of connection configs, and decides which feature to suggest next. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |

@@ -10,7 +10,15 @@
 #                               plugin's minimum (session start, the shim)
 #   ensure-binary.sh --upgrade  install the newest release even when the
 #                               current one is usable (dosi-upgrade); prints
-#                               the installed version
+#                               the installed version. Exit 5: the project's
+#                               model files have errors under it, so
+#                               bin/current was not moved
+#   ... --upgrade --force       move bin/current all the same
+#
+# Before bin/current moves to another release, model-upgrade.py checks, backs
+# up and rewrites the project's model files if their format changes; its
+# report is left in bin/.models. An automatic install never stops on errors:
+# the release it replaces is one the plugin cannot run any more.
 #
 # Runs detached from session-start and the shim, so a session never waits on
 # a download. Network is used here and in `dosi-upgrade --check`, nowhere
@@ -21,6 +29,8 @@ DOSI_LIB_ROOT=${DOSI_LIB_ROOT:-$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)}
 [ -n "${DOSI_DEV_BIN_DIR:-}" ] && exit 0
 upgrade=0
 [ "${1:-}" = --upgrade ] && upgrade=1
+force=0
+[ "${2:-}" = --force ] && force=1
 [ $upgrade -eq 0 ] && dosi_bin_ready && exit 0
 
 min=$(dosi_min_version)
@@ -33,7 +43,7 @@ if [ -f "$bin/.lock" ] && [ -z "$(find "$bin/.lock" -mmin +10 2>/dev/null)" ]; t
   exit 0
 fi
 : > "$bin/.lock"
-rm -f "$bin/.failed"
+rm -f "$bin/.failed" "$bin/.models"
 stage="$bin/.stage-$$"
 trap 'rm -f "$bin/.lock"; rm -rf "$stage"' EXIT
 
@@ -45,7 +55,11 @@ log="$bin/install.log"
 mkdir -p "$stage"
 via=plugin
 [ $upgrade -eq 1 ] && via=plugin-upgrade
-if DOSI_INSTALL_DIR="$stage" DOSI_SOURCE="$source_" XDG_DATA_HOME="$(dosi_data)/share" \
+latest=$(cat "$bin/.latest" 2>/dev/null)
+if [ $upgrade -eq 1 ] && [ -n "$latest" ] && [ -f "$bin/$latest/.ok" ]; then
+  # Downloaded by an upgrade that stopped on the model files.
+  ver=$latest
+elif DOSI_INSTALL_DIR="$stage" DOSI_SOURCE="$source_" XDG_DATA_HOME="$(dosi_data)/share" \
    DOSI_AGENT="$(dosi_agent)" DOSI_VIA="$via" \
    sh "${DOSI_INSTALLER:-$DOSI_LIB_ROOT/hooks/install.sh}" >"$log" 2>&1 \
    && ver=$("$stage/dosi" --version 2>/dev/null | awk '{print $2}') && [ -n "$ver" ]; then
@@ -65,6 +79,17 @@ fi
 if [ ! -f "$bin/$ver/.ok" ]; then
   rm -rf "${bin:?}/$ver"
   mv "$stage" "$bin/$ver" && : > "$bin/$ver/.ok"
+fi
+prev=$(dosi_current_version)
+if [ -n "$prev" ] && [ "$prev" != "$ver" ] && command -v python3 >/dev/null 2>&1; then
+  stop=
+  [ $upgrade -eq 1 ] && [ $force -eq 0 ] && dosi_version_ge "$prev" "$min" && stop=--stop-on-errors
+  notify=
+  [ $upgrade -eq 0 ] && notify=--notify
+  if ! python3 "$DOSI_LIB_ROOT/hooks/model-upgrade.py" "$bin/$ver/dosi" "$prev" "$ver" \
+       "$(dosi_data)/model-backups" $stop $notify > "$bin/.models" 2>>"$log" && [ -n "$stop" ]; then
+    exit 5
+  fi
 fi
 ln -sfn "$ver" "$bin/current"
 printf '%s\n' "$ver"
