@@ -129,21 +129,25 @@ export async function refresh($: EngineInterface, force = false): Promise<DosiFa
   return next
 }
 
-/** The status line: the live facts in one short line. */
-export function statusText(f: DosiFacts | null): string {
-  if (!f) return 'dosi'
-  if (!f.isBinReady) return 'dosi · installing'
-  const parts = ['dosi']
+/**
+ * The status line: the live facts in one short line. The engine puts the
+ * plugin's name before it; undefined clears it, where there is nothing of
+ * dosi's in the project.
+ */
+export function statusText(f: DosiFacts | null): string | undefined {
+  if (!f) return undefined
+  if (!f.isBinReady) return 'installing'
   const conn = f.connections.find(x => x.isDefault) ?? f.connections[0]
-  if (conn) parts.push(conn.type ? `${conn.type}:${conn.name}` : conn.name)
+  if (!conn && !f.model) return undefined
+  const parts: string[] = []
+  if (conn) parts.push(conn.type && conn.type !== conn.name ? `${conn.type}:${conn.name}` : conn.name)
   if (f.model) {
-    parts.push(`${f.model.datasets} ds · ${f.model.metrics.length} metrics`)
+    const count = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
+    parts.push(count(f.model.datasets, 'dataset'), count(f.model.metrics.length, 'metric'))
     const errors = f.model.issues.length
-    if (errors) parts.push(`⚠ ${errors} issue${errors === 1 ? '' : 's'}`)
-  } else if (!conn) {
-    parts.push('not connected')
+    if (errors) parts.push(`⚠ ${count(errors, 'issue')}`)
   } else {
-    parts.push('no model')
+    parts.push('no model yet')
   }
   if (f.ontology) parts.push(`ontology ${f.ontology.concepts.length}`)
   return parts.join(' · ')

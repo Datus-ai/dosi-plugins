@@ -59,11 +59,11 @@ const QUERY = {
   ],
 }
 
-type World = { stage?: string; peek?: string; issues?: unknown[]; hasModel?: boolean; status: string[]; prompts: string[] }
+type World = { stage?: string; peek?: string; issues?: unknown[]; hasModel?: boolean; connections?: string; status: string[]; prompts: string[] }
 
 function project(on: On, world: World) {
   const files: Record<string, number> = {
-    [`${ROOT}/dosi-connections.yaml`]: 1,
+    ...(world.connections === '' ? {} : { [`${ROOT}/dosi-connections.yaml`]: 1 }),
     ...(world.hasModel === false ? {} : { [`${ROOT}/dosi/model.yaml`]: 2 }),
   }
   on('session.root', () => ({ value: ROOT }))
@@ -72,7 +72,7 @@ function project(on: On, world: World) {
     if (!mtimeMs) throw new Error(`ENOENT ${e.path}`)
     return { value: { kind: 'file' as const, size: 1, mtimeMs, isLink: false } }
   })
-  on('fs.read', (_$, e) => ({ value: e.path.endsWith('dosi-connections.yaml') ? CONNECTIONS : '' }))
+  on('fs.read', (_$, e) => ({ value: e.path.endsWith('dosi-connections.yaml') ? (world.connections ?? CONNECTIONS) : '' }))
   on('fs.exists', () => ({ value: false }))
   on('fs.list', () => ({ value: [{ name: 'shop.duckdb', kind: 'file' as const, size: 1, mtimeMs: 1, isLink: false }] }))
   on('ui.status', (_$, e) => {
@@ -188,7 +188,22 @@ describe('facts', () => {
     expect(out.text).toContain('dosi/model.yaml · ✓ valid (1 warning) · 2 datasets · 3 metrics · 1 dimensions')
     expect(out.text).toContain('revenue, order_count, aov')
     expect(out.text).not.toContain('PG_PASSWORD')
-    expect(world.status.at(-1)).toBe('dosi · duckdb:local · 2 ds · 3 metrics')
+    expect(world.status.at(-1)).toBe('duckdb:local · 2 datasets · 3 metrics')
+  })
+
+  test('a connection named after its type shows once, with no model yet', async ($, on) => {
+    const connections = 'datasources:\n  starrocks:\n    type: starrocks\n    default: true\n'
+    const world = newWorld({ hasModel: false, connections })
+    project(on, world)
+    await dosiCommand($ as never, '')
+    expect(world.status.at(-1)).toBe('starrocks · no model yet')
+  })
+
+  test('no status line without a connection or a model', async ($, on) => {
+    const world = newWorld({ hasModel: false, connections: '' })
+    project(on, world)
+    await dosiCommand($ as never, '')
+    expect(world.status.at(-1)).toBe('')
   })
 
   test('/dosi metrics is a table', async ($, on) => {

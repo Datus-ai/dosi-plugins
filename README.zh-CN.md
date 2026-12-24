@@ -170,8 +170,8 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 在 Claude Code 中，插件还会绘制自己的界面。这些都不会改变 Claude 读到的内容；
 没有它们，上面的每一步也照常可用。
 
-- **状态栏**：项目的实时状态，例如 `dosi · duckdb:local · 3 ds · 8 metrics · ontology 3`。
-  每次执行 dosi 命令、每次修改 `dosi/*.yaml` 后都会更新。
+- **状态栏**：项目的实时状态，例如 `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`。
+  每次执行 dosi 命令、每次修改 `dosi/*.yaml` 后都会更新；项目里既没有连接也没有模型时不显示。
 - **`/dosi`**：当前连接、模型文件及其是否通过校验、数据集 / 指标 / 维度的数量、ontology，
   以及下一步。`/dosi metrics` 列出所有指标及其说明。
 - **`/dosi lineage [指标]`**：打开血缘面板。在终端里以树的形式展示一个指标由什么算出，
