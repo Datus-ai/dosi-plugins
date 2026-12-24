@@ -100,6 +100,19 @@ sh "$P/hooks/ensure-binary.sh" >/dev/null 2>&1
 expect "the reason names both versions" "$(cat "$T/data/bin/.failed")" "needs dosi 0.1.20 or newer, and the newest release is 0.1.18"
 expect "the shim reports it" "$("$P/bin/dosi" --version)" '"code":"install_failed"'
 
+# Two copies of the plugin on PATH (two agents'), neither with a dosi yet: each
+# shim looks for a dosi on PATH and finds the other. They must not call each
+# other forever. The copies are removed at once, which ends a runaway chain.
+two=$T/two
+mkdir -p "$two"
+cp -R "$P" "$two/a"; cp -R "$P" "$two/b"
+for first in a b; do
+  out=$(PATH="$two/a/bin:$two/b/bin:/usr/bin:/bin" DOSI_PLUGIN_DATA="$two/data" DOSI_INSTALLER=/bin/false \
+    timeout 5 "$two/$first/bin/dosi" --version)
+  expect "two shims on PATH, neither installed ($first first)" "$out" '"code":"'
+done
+rm -rf "$two"
+
 # A failed download leaves the current release in place.
 min 0.1.15; release fail
 sh "$P/hooks/ensure-binary.sh" --upgrade >/dev/null 2>&1

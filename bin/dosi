@@ -60,14 +60,18 @@ if dosi_bin_ready; then
   exec "$(dosi_bin_dir)/dosi" "$@"
 fi
 
-# Another dosi on PATH, skipping this shim's own directory.
+# Another dosi on PATH, skipping this shim's own directory. It may be the shim
+# of a second copy of this plugin (another agent's), which would look here in
+# turn: DOSI_SHIM_ASKED tells it to answer for itself.
+others=$PATH
+[ -n "${DOSI_SHIM_ASKED:-}" ] && others=
 old_ifs=$IFS
 IFS=:
-for dir in $PATH; do
+for dir in $others; do
   [ "$dir" = "$self_dir" ] && continue
   [ -x "$dir/dosi" ] || continue
   IFS=$old_ifs
-  have=$("$dir/dosi" --version 2>/dev/null | awk '{print $2}')
+  have=$(DOSI_SHIM_ASKED=1 "$dir/dosi" --version 2>/dev/null | awk '{print $2}')
   if dosi_version_ge "$have" "$want"; then
     exec "$dir/dosi" "$@"
   fi
