@@ -53,6 +53,13 @@ export HOME="$T/home" DOSI_PLUGIN_DATA="$T/data" FAKE_LATEST="$T/latest" \
   DOSI_INSTALLER="$T/fake-install.sh" DOSI_MANIFEST_URL="file://$T/manifest.json" \
   CLAUDE_PROJECT_DIR="$T/proj"
 unset DOSI_AGENT CODEX_HOME CLAUDE_CONFIG_DIR DOSI_DEV_BIN_DIR CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA DOSI_SOURCE 2>/dev/null
+# No other dosi of this machine: the shim would ask it, and an older shim
+# answers by starting an install in the data dir under test.
+clean=
+old_ifs=$IFS; IFS=:
+for dir in $PATH; do [ -e "$dir/dosi" ] || clean=${clean:+$clean:}$dir; done
+IFS=$old_ifs
+PATH=$clean; export PATH
 current() { readlink "$T/data/bin/current"; }
 
 # Version order.
