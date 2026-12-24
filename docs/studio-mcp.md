@@ -60,9 +60,9 @@ project-level overrides before using Studio in a repository.
 | Preview my local changes and submit or update a merge request. | `hub.read`, `hub.mr.write` and `hub.export` for normalized downloads |
 | List my monitors and explain the latest alert. | `hub.monitor.read` |
 | Create a paused monitor, edit its schedule, run it once or acknowledge an alert. | `hub.monitor.read`, `hub.monitor.write` |
-| Which published Subagents and Decisions can I use? | `artifacts.read` |
-| Ask the sales Subagent about declining sales, then break it down by region. | `artifacts.read`, `subagent.ask` |
-| Evaluate the churn Decision for C101 at the end of November 2026. | `artifacts.read`, `decision.evaluate` |
+| Which published Subagents and Decisions can I use? | `artifacts.access` |
+| Ask the sales Subagent about declining sales, then break it down by region. | `artifacts.access` |
+| Evaluate the churn Decision for C101 at the end of November 2026. | `artifacts.access` |
 
 The [artifacts skill](../skills/datus-artifacts/SKILL.md) uses published versions
 in Studio. Reports, dashboards and their companion agents are excluded.
