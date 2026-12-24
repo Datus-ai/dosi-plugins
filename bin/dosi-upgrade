@@ -7,6 +7,13 @@
 #   dosi-upgrade           installs the newest release when it is newer than
 #                          the current one:
 #                          {"from":"0.1.15","to":"0.1.16","changed":true,...}
+#   dosi-upgrade --force   the same, even when the model files have errors
+#                          under the new release
+#
+# When the new release changes the format of the project's model files, they
+# are checked first and nothing changes while they have errors (exit 4, JSON
+# `code` models_need_fixes; run it again after fixing them). Then they are
+# backed up and rewritten. `models` in the output says which and where.
 #
 # The CLI uses a new release at once; a running MCP server keeps the one it
 # started with until the agent host restarts it. Exit 0 when it ran, 3 when
@@ -18,6 +25,8 @@ DOSI_LIB_ROOT=$(dirname -- "$self_dir")
 
 check=0
 [ "${1:-}" = --check ] && check=1
+force=
+[ "${1:-}" = --force ] && force=--force
 
 if [ -n "${DOSI_DEV_BIN_DIR:-}" ]; then
   have=$("$DOSI_DEV_BIN_DIR/dosi" --version 2>/dev/null | awk '{print $2}')
@@ -64,7 +73,15 @@ if [ -n "$latest" ] && dosi_version_ge "$current" "$latest"; then
   printf '{"from":"%s","to":"%s","changed":false}\n' "$current" "$current"
   exit 0
 fi
-if ! out=$(sh "$DOSI_LIB_ROOT/hooks/ensure-binary.sh" --upgrade 2>&1); then
+out=$(sh "$DOSI_LIB_ROOT/hooks/ensure-binary.sh" --upgrade $force 2>&1)
+rc=$?
+models=$(cat "$bin/.models" 2>/dev/null)
+if [ $rc -eq 5 ]; then
+  printf '{"code":"models_need_fixes","message":"the model files have errors under dosi %s; nothing was changed","current":"%s","latest":"%s","models":%s,"hint":"fix the errors, then run dosi-upgrade again"}\n' \
+    "$latest" "$current" "$latest" "${models:-null}"
+  exit 4
+fi
+if [ $rc -ne 0 ]; then
   reason=$(tail -n 3 "$bin/.failed" 2>/dev/null)
   [ -n "$reason" ] || reason=$out
   printf '{"code":"install_failed","message":"the newest dosi could not be installed","reason":"%s","current":"%s"}\n' \
@@ -75,6 +92,6 @@ to=$(dosi_current_version)
 if [ "$to" = "$current" ]; then
   printf '{"from":"%s","to":"%s","changed":false}\n' "$current" "$to"
 else
-  printf '{"from":"%s","to":"%s","changed":true,"note":"the CLI uses it now; a running MCP server switches when the agent host restarts it"}\n' \
-    "$current" "$to"
+  printf '{"from":"%s","to":"%s","changed":true,"models":%s,"note":"the CLI uses it now; a running MCP server switches when the agent host restarts it"}\n' \
+    "$current" "$to" "${models:-null}"
 fi
