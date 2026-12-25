@@ -6,7 +6,7 @@
 //   SHOTS           optional: a folder for screenshots
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -206,6 +206,37 @@ try {
     await seen('No connection yet')
     await seen('No model yet')
     await shot('empty')
+  })
+  await check('the plugin introduces itself in the language of the UI', async () => {
+    for (const [locale, title, plugins, heading] of [
+      ['en-US', 'Dosi: ask your data', 'Plugins', 'Quickstart'], ['zh-CN', 'Dosi 数据问答', '插件', '快速上手'],
+    ]) {
+      const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale })
+      const tab = await context.newPage()
+      tab.setDefaultTimeout(20_000)
+      await tab.goto(url)
+      await tab.getByRole('button', { name: /^(Continue|继续)$/ }).click({ timeout: 8000 }).catch(() => {})
+      await tab.getByRole('button', { name: plugins, exact: true }).first().click()
+      if (SHOTS) await tab.waitForTimeout(3000).then(() => tab.screenshot({ path: join(SHOTS, `plugins-${locale}.png`) }))
+      await tab.getByRole('button', { name: title }).first().click()
+      if (SHOTS) await tab.waitForTimeout(3000).then(() => tab.screenshot({ path: join(SHOTS, `intro-${locale}.png`) }))
+      // DSH 0.2.1 shows the title and the summary only.
+      if (!existsSync(join(resolve(process.env.DSH_DIR), 'node_modules/@deepseek-ai/dsh-plugin-detail'))) {
+        await context.close()
+        continue
+      }
+      // DSH 0.4 has it in a tab of its own.
+      const overview = tab.getByRole('tab', { name: /^(Overview|概述)$/ })
+      await overview.or(tab.getByRole('heading', { name: heading })).first().waitFor()
+      if (await overview.isVisible()) await overview.click()
+      await tab.getByRole('heading', { name: heading }).waitFor()
+      if (SHOTS) await tab.waitForTimeout(1500).then(() => tab.screenshot({ path: join(SHOTS, `intro-text-${locale}.png`) }))
+      const picture = tab.locator('img[alt*="Dosi"]').last()
+      await picture.scrollIntoViewIfNeeded()
+      await tab.waitForFunction(image => image.naturalWidth > 0, await picture.elementHandle())
+      if (SHOTS) await tab.waitForTimeout(1500).then(() => tab.screenshot({ path: join(SHOTS, `intro-picture-${locale}.png`) }))
+      await context.close()
+    }
   })
   await check('no copies left behind, no errors in the browser', () => {
     assert.deepEqual(readdirSync(dir).filter(name => name.startsWith('dosi-page-')), [])

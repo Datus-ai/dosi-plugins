@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dosi 数据问答",
+    "description": "用日常的话问数据。Dosi 连接你的数仓或本地文件，按你定义好的指标计算答案，SQL 和数据来源都可以核对。",
+    "detail": "dsh/intro.zh.md"
+  }
+}
