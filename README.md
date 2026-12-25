@@ -251,7 +251,7 @@ supported yet; use key-pair auth or a password instead.
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
 | `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and says whether it could decide, or what is missing |
 | `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
-| `.codex-plugin/`, `dsh/` | The same skills and hooks for Codex and DeepSeek Harness. In DeepSeek Harness's web UI, `dsh/` also adds a **Dosi** page to the right sidebar: connections, model errors, metrics and lineage |
+| `.codex-plugin/`, `dsh/` | The same skills and hooks for Codex and DeepSeek Harness. In DeepSeek Harness's web UI, `dsh/` also adds a **Dosi** page to the right sidebar: connections, model errors, metrics, lineage, business concepts, and decision trees you can try with other parameters |
 
 ### Files it creates in your project
 
