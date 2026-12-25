@@ -53,6 +53,13 @@ export HOME="$T/home" DOSI_PLUGIN_DATA="$T/data" FAKE_LATEST="$T/latest" \
   DOSI_INSTALLER="$T/fake-install.sh" DOSI_MANIFEST_URL="file://$T/manifest.json" \
   CLAUDE_PROJECT_DIR="$T/proj"
 unset DOSI_AGENT CODEX_HOME CLAUDE_CONFIG_DIR DOSI_DEV_BIN_DIR CLAUDE_PLUGIN_ROOT CLAUDE_PLUGIN_DATA DOSI_SOURCE 2>/dev/null
+# No other dosi of this machine: the shim would ask it, and an older shim
+# answers by starting an install in the data dir under test.
+clean=
+old_ifs=$IFS; IFS=:
+for dir in $PATH; do [ -e "$dir/dosi" ] || clean=${clean:+$clean:}$dir; done
+IFS=$old_ifs
+PATH=$clean; export PATH
 current() { readlink "$T/data/bin/current"; }
 
 # Version order.
@@ -102,15 +109,41 @@ expect "the shim reports it" "$("$P/bin/dosi" --version)" '"code":"install_faile
 
 # Two copies of the plugin on PATH (two agents'), neither with a dosi yet: each
 # shim looks for a dosi on PATH and finds the other. They must not call each
-# other forever. The copies are removed at once, which ends a runaway chain.
+# other forever. A fuse keeps a regression from flooding the machine: every
+# shim run starts with dirname, and the 40th one removes both copies.
 two=$T/two
-mkdir -p "$two"
-cp -R "$P" "$two/a"; cp -R "$P" "$two/b"
+mkdir -p "$two/tools" "$two/found"
+cat > "$two/tools/dirname" <<EOF
+#!/bin/sh
+echo x >> "$two/runs"
+[ "\$(wc -l < "$two/runs")" -lt 40 ] || rm -rf "$two/a" "$two/b"
+PATH=/usr/bin:/bin exec dirname "\$@"
+EOF
+chmod +x "$two/tools/dirname"
 for first in a b; do
-  out=$(PATH="$two/a/bin:$two/b/bin:/usr/bin:/bin" DOSI_PLUGIN_DATA="$two/data" DOSI_INSTALLER=/bin/false \
-    timeout 5 "$two/$first/bin/dosi" --version)
+  rm -rf "$two/a" "$two/b" "$two/runs"
+  cp -R "$P" "$two/a"; cp -R "$P" "$two/b"
+  out=$(PATH="$two/tools:$two/a/bin:$two/b/bin:/usr/bin:/bin" DOSI_PLUGIN_DATA="$two/data" \
+    DOSI_INSTALLER=/bin/false timeout 5 "$two/$first/bin/dosi" --version)
   expect "two shims on PATH, neither installed ($first first)" "$out" '"code":"'
+  [ -d "$two/a" ] && ok "and they do not call each other again" || bad "the shims called each other until the fuse blew"
 done
+# Asked by another shim: no answer, no search and no install.
+rm -rf "$two/asked"
+out=$(PATH="$two/b/bin:/usr/bin:/bin" DOSI_SHIM_ASKED=1 DOSI_PLUGIN_DATA="$two/asked" \
+  DOSI_INSTALLER="$T/fake-install.sh" timeout 5 "$two/a/bin/dosi" --version); rc=$?
+sleep 1
+[ "$rc:$out" = 1: ] && [ ! -e "$two/asked/bin" ] && ok "an asked shim installs nothing" || bad "an asked shim: rc $rc, [$out]"
+# What another command must print to be taken for a dosi.
+found() { # <what it prints> <its exit code>
+  printf '#!/bin/sh\necho "%s"\nexit %s\n' "$1" "$2" > "$two/found/dosi"; chmod +x "$two/found/dosi"
+  PATH="$two/found:/usr/bin:/bin" DOSI_PLUGIN_DATA="$two/data" DOSI_INSTALLER=/bin/false timeout 5 "$two/a/bin/dosi" --version
+}
+expect "a newer dosi on PATH is used" "$(found 'dosi 9.0.0' 0)" "dosi 9.0.0"
+expect "a pre-release too" "$(found 'dosi 9.0.0-rc.1' 0)" "dosi 9.0.0-rc.1"
+expect "not one that is too old" "$(found 'dosi 0.0.1' 0)" '"code":"'
+expect "not one that fails" "$(found 'dosi 9.0.0' 1)" '"code":"'
+expect "not another program's 9x.y output" "$(found 'dosi 9x.y' 0)" '"code":"'
 rm -rf "$two"
 
 # A failed download leaves the current release in place.

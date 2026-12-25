@@ -60,22 +60,25 @@ if dosi_bin_ready; then
   exec "$(dosi_bin_dir)/dosi" "$@"
 fi
 
+# Another dosi's shim is asking for our version (below), and we have none: say
+# nothing, look nowhere and install nothing. Searching PATH here would ask the
+# asker in turn, without end.
+[ -n "${DOSI_SHIM_ASKED:-}" ] && exit 1
+
 # Another dosi on PATH, skipping this shim's own directory. It may be the shim
-# of a second copy of this plugin (another agent's), which would look here in
-# turn: DOSI_SHIM_ASKED tells it to answer for itself.
-others=$PATH
-[ -n "${DOSI_SHIM_ASKED:-}" ] && others=
+# of a second copy of this plugin (another agent's), so it is told who asks.
+# Only a plain "dosi X.Y.Z" from a command that succeeded counts as a version.
 old_ifs=$IFS
 IFS=:
-for dir in $others; do
+for dir in $PATH; do
+  IFS=$old_ifs
   [ "$dir" = "$self_dir" ] && continue
   [ -x "$dir/dosi" ] || continue
-  IFS=$old_ifs
-  have=$(DOSI_SHIM_ASKED=1 "$dir/dosi" --version 2>/dev/null | awk '{print $2}')
-  if dosi_version_ge "$have" "$want"; then
+  out=$(DOSI_SHIM_ASKED=1 "$dir/dosi" --version 2>/dev/null) || continue
+  have=$(printf '%s\n' "$out" | sed -n 's/^dosi \([0-9]\{1,\}\.[0-9]\{1,\}\.[0-9]\{1,\}\(-[0-9A-Za-z.-]\{1,\}\)\{0,1\}\)$/\1/p')
+  if [ -n "$have" ] && dosi_version_ge "$have" "$want"; then
     exec "$dir/dosi" "$@"
   fi
-  IFS=:
 done
 IFS=$old_ifs
 
