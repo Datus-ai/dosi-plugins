@@ -7,6 +7,7 @@
 //     and (tools/post-execute) validation after a call that changed a
 //     YAML/JSON file under dosi/ (write, edit, str_replace_editor, apply_patch
 //     or bash; run_code's sub-calls come through here one by one).
+//   * the Dosi page in the web UI's right sidebar (client.js, page.mjs).
 // No MCP server: DSH starts one per process with one fixed cwd, while
 // dosi-server serves one project's model. The skills fall back to the CLI,
 // which runs in each session's own workspace.
@@ -15,6 +16,9 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { homedir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
+import { servePage } from './page.mjs'
+import { run } from './run.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -64,39 +68,15 @@ function hookContext(stdout) {
 
 /**
  * Run one of the plugin's Claude Code hooks: `problem` when it fails, else the
- * `context` it adds. Asynchronous, because one DSH process serves every
- * session: a hook that waits must not stop the others.
+ * `context` it adds.
  */
-function runHook(script, payload, cwd) {
-  return new Promise(resolve => {
-    const child = spawn('sh', [join(root, 'hooks', script)], {
-      cwd,
-      env: { ...process.env, CLAUDE_PROJECT_DIR: cwd },
-      detached: true,
-    })
-    // The whole process group: ending only the shell would leave what it runs.
-    const timer = setTimeout(() => {
-      try { process.kill(-child.pid, 'SIGKILL') } catch { /* it just ended */ }
-    }, 120_000)
-    const unfinished = { problem: `Dosi hook ${script} did not finish; retry before using the model.` }
-    let stdout = ''
-    let stderr = ''
-    child.stdout.setEncoding('utf8').on('data', text => { stdout += text })
-    child.stderr.setEncoding('utf8').on('data', text => { stderr += text })
-    child.on('error', () => {
-      clearTimeout(timer)
-      resolve(unfinished)
-    })
-    child.on('close', status => {
-      clearTimeout(timer)
-      if (status === null) resolve(unfinished)
-      else if (status !== 0) resolve({ problem: (stderr || stdout || `Dosi hook ${script} failed with status ${status}.`).trim() })
-      else resolve({ context: hookContext(stdout) })
-    })
-    // A hook may exit without reading its input.
-    child.stdin.on('error', () => {})
-    child.stdin.end(JSON.stringify(payload))
+async function runHook(script, payload, cwd) {
+  const { status, stdout, stderr } = await run('sh', [join(root, 'hooks', script)], {
+    cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: cwd }, input: JSON.stringify(payload), timeout: 120_000,
   })
+  if (status === null) return { problem: `Dosi hook ${script} did not finish; retry before using the model.` }
+  if (status !== 0) return { problem: (stderr || stdout || `Dosi hook ${script} failed with status ${status}.`).trim() }
+  return { context: hookContext(stdout) }
 }
 
 function blocked(message) {
@@ -132,6 +112,9 @@ export function apply(ctx) {
       resourceBase: { kind: 'directory', path: join(skills, entry) },
     })
   }
+
+  // Only profiles with a web UI have a connection to serve the page through.
+  ctx.inject(['connection'], servePage)
 
   /** The hook payload for one DSH call; null for a tool the hooks do not cover. */
   const payloadOf = async exec => {

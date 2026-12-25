@@ -38,6 +38,7 @@ semantic_model:
     skills: { register() {} },
     workingDirectory: { async ensure(agent) { return agent.cwd } },
     on(event, handler) { handlers[event] = handler },
+    inject() {},
   })
   let nextCalls = 0
   const read = await execute({ name: 'read', arguments: { path: 'dosi/model.yaml' }, agent: { cwd: projects[0] } }, async () => {

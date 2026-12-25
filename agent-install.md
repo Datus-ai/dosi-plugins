@@ -83,8 +83,13 @@ which must be on PATH), or run:
 npx @deepseek-ai/dsh plugin --profile web add github:Datus-ai/dosi-plugins
 ```
 
-The plugin installs the dosi binary itself on first use — skip Step 3. It
+If `npx` finds no matching version, Node.js is too old: DSH 0.3 needs 24.22.3
+or newer. Restart DSH afterwards.
+
+The plugin installs the dosi binary itself when DSH starts — skip Step 3. It
 runs dosi through the CLI in each session's workspace, not as an MCP server.
+In the web UI, the right sidebar gets a **Dosi** page with the project's
+connections, model errors, metrics and lineage.
 
 **Gemini CLI**
 
