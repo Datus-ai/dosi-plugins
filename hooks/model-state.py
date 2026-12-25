@@ -130,8 +130,6 @@ def main():
         cache = {}
     problems = []
     changed = []
-    version = subprocess.run([str(ROOT / "bin/dosi"), "--version"], cwd=project,
-                             capture_output=True, text=True, timeout=10).stdout.strip()
     env = {k: v for k, v in os.environ.items() if k not in {"DOSI_MODEL", "DOSI_ONTOLOGY", "DOSI_MAPPING"}}
     # Decisions (dosi/decisions/*.decision) read the model, so validate-on-edit.sh
     # checks them together with it; here their contents are only remembered,
@@ -141,7 +139,7 @@ def main():
         current = signature(path)
         cached = cache.get(str(path))
         if not (isinstance(cached, dict) and cached.get("signature") == current):
-            cache[str(path)] = {"signature": current, "version": version, "error": ""}
+            cache[str(path)] = {"signature": current, "version": "", "error": ""}
             if after:
                 changed.append(str(path))
     if after:
@@ -157,6 +155,10 @@ def main():
         paths = [p for p in targets(payload, project) if p in files or p.parent == hub(project)]
     else:
         paths = targets(payload, project)
+    # Asked only when there is a file to load: a call in a project without a
+    # model must not depend on dosi at all.
+    version = subprocess.run([str(ROOT / "bin/dosi"), "--version"], cwd=project, capture_output=True,
+                             text=True, timeout=10).stdout.strip() if paths else ""
     for path in paths:
         before = signature(path)
         cached = cache.get(str(path))

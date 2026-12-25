@@ -27,11 +27,17 @@ semantic_model:
     writeFileSync(join(path, 'dosi/model.yaml'), historical)
     return path
   })
-  let execute
+  // The two events a call goes through, as DSH runs them.
+  const handlers = {}
+  const execute = async (exec, body) => {
+    const result = await handlers['tools/execute'](exec, body)
+    const decision = await handlers['tools/post-execute'](exec, result, async () => ({ kind: 'accept' }))
+    return decision.content ? { ...result, content: decision.content } : result
+  }
   apply({
     skills: { register() {} },
     workingDirectory: { async ensure(agent) { return agent.cwd } },
-    on(event, handler) { assert.equal(event, 'tools/execute'); execute = handler },
+    on(event, handler) { handlers[event] = handler },
   })
   let nextCalls = 0
   const read = await execute({ name: 'read', arguments: { path: 'dosi/model.yaml' }, agent: { cwd: projects[0] } }, async () => {
@@ -70,9 +76,13 @@ semantic_model:
   })
   assert.equal(patched.content.length, 2)
   assert.match(patched.content[1].text, /bogus_root_key/)
-  const listed = await execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: projects[1] } },
+  // While the model stays broken, the next call says so once.
+  const list = () => execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: projects[1] } },
     async () => ({ content: [{ type: 'text', text: 'dosi' }] }))
-  assert.deepEqual(listed.content, [{ type: 'text', text: 'dosi' }])
+  const told = await list()
+  assert.equal(told.content.length, 2)
+  assert.match(told.content[1].text, /bogus_root_key/)
+  assert.deepEqual((await list()).content, [{ type: 'text', text: 'dosi' }])
   console.log('DSH: first-write continuation, post-edit migration, per-session paths and patch validation passed')
 } finally {
   process.env.PATH = originalPath
