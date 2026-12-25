@@ -218,7 +218,7 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
 | `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
 | `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
-| `.codex-plugin/`、`dsh/` | 让 Codex 和 DeepSeek Harness 使用同样的 skill 和钩子。`dsh/` 还在 DeepSeek Harness 网页界面的右侧边栏加了 **Dosi** 页面：连接、模型错误、指标和血缘 |
+| `.codex-plugin/`、`dsh/` | 让 Codex 和 DeepSeek Harness 使用同样的 skill 和钩子。`dsh/` 还在 DeepSeek Harness 网页界面的右侧边栏加了 **Dosi** 页面：连接、模型错误、指标、血缘、业务概念，以及可以换参数试算的决策树 |
 
 ### 在项目中生成的文件
 
