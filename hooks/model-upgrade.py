@@ -118,7 +118,7 @@ def main():
     report["rewritten"] = True
     if "--notify" in sys.argv[5:]:
         # Nobody waits for this output (an automatic install): model-state.py
-        # hands the report to the agent before its next tool call.
+        # hands the report to the agent after its next tool call.
         pending = model_state.upgrade_report(project)
         pending.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
         pending.write_text(json.dumps(report, ensure_ascii=False))

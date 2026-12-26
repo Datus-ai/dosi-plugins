@@ -2,11 +2,11 @@
 // module wires the same plugin through DSH's own seams:
 //   * the skills, registered from skills/*/SKILL.md (ctx.skills);
 //   * the plugin's commands on PATH, and a data dir for the dosi it installs;
-//   * the hooks that matter outside Claude Code, run on DSH's tool calls
-//     (tools/execute): the config-read guard and model loading before a call;
-//     and (tools/post-execute) validation after a call that changed a
-//     YAML/JSON file under dosi/ (write, edit, str_replace_editor, apply_patch
-//     or bash; run_code's sub-calls come through here one by one).
+//   * in a project with a dosi/ folder, its model files loaded once before the
+//     first call (tools/execute), and validation after a call that changed a
+//     YAML/JSON file under dosi/ (tools/post-execute; write, edit,
+//     str_replace_editor, apply_patch or bash; run_code's sub-calls come
+//     through here one by one).
 //   * the Dosi page in the web UI's right sidebar (client.js, page.mjs).
 // No MCP server: DSH starts one per process with one fixed cwd, while
 // dosi-server serves one project's model. The skills fall back to the CLI,
@@ -25,20 +25,16 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const name = 'dosi'
 export const inject = ['tools', 'skills', 'workingDirectory']
 
-// The hooks match Claude Code's tool names and argument keys; a patch keeps
-// its name and carries its text in `command`, as Codex sends it.
-const CLAUDE_TOOLS = {
-  bash: 'Bash', read: 'Read', write: 'Write', edit: 'Edit',
-  str_replace_editor: 'Edit', grep: 'Grep', glob: 'Glob', apply_patch: 'apply_patch',
-}
 // The tools that can change a file; after one, validate-on-edit checks the
-// YAML/JSON files under dosi/ that changed (and nothing when none did).
-const WRITES = new Set(['Bash', 'Write', 'Edit', 'apply_patch'])
+// YAML/JSON files under dosi/ that changed (and nothing when none did). It
+// takes Claude Code's tool names and argument keys; a patch keeps its name and
+// carries its text in `command`, as Codex sends it.
+const WRITES = { bash: 'Bash', write: 'Write', edit: 'Edit', str_replace_editor: 'Edit', apply_patch: 'apply_patch' }
 
 /** The hook payload's tool_input for one DSH call. */
 function hookInput(tool, args) {
   if (tool === 'apply_patch') return { command: typeof args.input === 'string' ? args.input : '' }
-  if (args.file_path === undefined && typeof args.path === 'string' && tool !== 'Grep' && tool !== 'Glob') {
+  if (args.file_path === undefined && typeof args.path === 'string') {
     return { ...args, file_path: args.path }
   }
   return args
@@ -57,7 +53,7 @@ export function parseSkill(text) {
   return { name: meta.name, description: meta.description, content: text.slice(m[0].length) }
 }
 
-/** The context a hook that let the call through has for the agent. */
+/** The context a hook that found nothing wrong has for the agent. */
 function hookContext(stdout) {
   try {
     return JSON.parse(stdout).hookSpecificOutput?.additionalContext || null
@@ -66,25 +62,26 @@ function hookContext(stdout) {
   }
 }
 
-/**
- * Run one of the plugin's Claude Code hooks: `problem` when it fails, else the
- * `context` it adds.
- */
-async function runHook(script, payload, cwd) {
-  const { status, stdout, stderr } = await run('sh', [join(root, 'hooks', script)], {
+/** What validate-on-edit has to say about a call, if anything. */
+async function validate(payload, cwd) {
+  const { status, stdout, stderr } = await run('sh', [join(root, 'hooks/validate-on-edit.sh')], {
     cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: cwd }, input: JSON.stringify(payload), timeout: 120_000,
   })
-  if (status === null) return { problem: `Dosi hook ${script} did not finish; retry before using the model.` }
-  if (status !== 0) return { problem: (stderr || stdout || `Dosi hook ${script} failed with status ${status}.`).trim() }
-  return { context: hookContext(stdout) }
+  if (status === null) return 'The dosi model could not be checked in time; run `dosi validate`.'
+  if (status !== 0) return (stderr || stdout || `validate-on-edit.sh failed with status ${status}.`).trim()
+  return hookContext(stdout)
 }
 
-function blocked(message) {
-  return {
-    content: [{ type: 'text', text: message }],
-    isError: true,
-    error: { message, info: { name: 'DosiGuard', code: 'DOSI_GUARD' } },
-  }
+/**
+ * Load the project's model files, so that validate-on-edit can tell what a
+ * later call changed; the errors there are, if any. DSH has no session-start
+ * hook. It never holds a call up for a problem.
+ */
+async function loadModels(cwd) {
+  const { status, stdout } = await run('python3', [join(root, 'hooks/model-state.py')], {
+    cwd, env: { ...process.env, CLAUDE_PROJECT_DIR: cwd }, input: JSON.stringify({ cwd }), timeout: 60_000,
+  })
+  return status === 0 ? stdout.trim() : ''
 }
 
 export function apply(ctx) {
@@ -116,29 +113,18 @@ export function apply(ctx) {
   // Only profiles with a web UI have a connection to serve the page through.
   ctx.inject(['connection'], servePage)
 
-  /** The hook payload for one DSH call; null for a tool the hooks do not cover. */
-  const payloadOf = async exec => {
-    const tool = CLAUDE_TOOLS[exec.name]
-    if (!tool) return null
-    const cwd = exec.agent ? await ctx.workingDirectory.ensure(exec.agent) : process.cwd()
-    return { tool_name: tool, tool_input: hookInput(tool, exec.arguments ?? {}), cwd }
-  }
+  const cwdOf = async exec => (exec.agent ? await ctx.workingDirectory.ensure(exec.agent) : process.cwd())
 
-  // What the hooks have to say, by project, until a result can carry it; and
-  // what was last said, so that errors the agent is already fixing are not
-  // repeated after every call.
-  const pending = new Map()
-  const told = new Map()
+  // The first call in a project waits until its models are loaded; what that
+  // found goes with the first result that can carry it.
+  const loading = new Map()
+  const found = new Map()
   ctx.on('tools/execute', async (exec, next) => {
-    const payload = await payloadOf(exec)
-    if (!payload) return next()
-    const { cwd } = payload
-    const guard = await runHook('guard-config-read.sh', payload, cwd)
-    if (guard.problem) return blocked(guard.problem)
-    const load = await runHook('load-before-use.sh', payload, cwd)
-    if (load.problem) return blocked(load.problem)
-    if (load.context && told.get(cwd) !== load.context) pending.set(cwd, load.context)
-    told.set(cwd, load.context)
+    const cwd = await cwdOf(exec)
+    if (!loading.has(cwd)) {
+      loading.set(cwd, existsSync(join(cwd, 'dosi')) ? loadModels(cwd).then(text => { if (text) found.set(cwd, text) }) : null)
+    }
+    await loading.get(cwd)
     return next()
   })
 
@@ -146,14 +132,14 @@ export function apply(ctx) {
   // is lost: only this event's decision can add to it.
   ctx.on('tools/post-execute', async (exec, result, next) => {
     const decision = await next()
-    const payload = await payloadOf(exec)
-    if (!payload || result.isError || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision
-    const { cwd } = payload
+    if (result.isError || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision
+    const cwd = await cwdOf(exec)
     const notes = []
-    if (pending.has(cwd)) notes.push(pending.get(cwd))
-    pending.delete(cwd)
-    if (WRITES.has(payload.tool_name)) {
-      const { problem } = await runHook('validate-on-edit.sh', payload, cwd)
+    if (found.has(cwd)) notes.push(found.get(cwd))
+    found.delete(cwd)
+    const tool = WRITES[exec.name]
+    if (tool && existsSync(join(cwd, 'dosi'))) {
+      const problem = await validate({ tool_name: tool, tool_input: hookInput(tool, exec.arguments ?? {}), cwd }, cwd)
       if (problem) notes.push(problem)
     }
     if (!notes.length) return decision

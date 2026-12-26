@@ -165,21 +165,9 @@ export function pane(
 export function band(
   els: Els,
   f: DosiFacts,
-  on: { connect: () => void; issues: () => void; answer: (index: number) => void },
+  on: { connect: () => void; issues: () => void },
 ) {
   const { Box, Text, Button } = els
-  if (f.ask) {
-    const ask = f.ask
-    return (
-      <Box flexDirection="row" gap={1}>
-        <Text color="claude">dosi</Text>
-        <Text wrap="truncate-end">{ask.text}</Text>
-        {ask.options.map((opt, i) => (
-          <Button key={`ask-${i}`} label={opt} hotkey={String(i + 1)} variant={i === 0 ? 'primary' : 'secondary'} onPress={() => on.answer(i)} />
-        ))}
-      </Box>
-    )
-  }
   const issues = f.model?.issues ?? []
   if (issues.length > 0) {
     return (
@@ -192,7 +180,7 @@ export function band(
       </Box>
     )
   }
-  if (f.stage === 'S0' && f.connections.length === 0 && f.sources.length > 0) {
+  if (!f.model && f.connections.length === 0 && f.sources.length > 0) {
     return (
       <Box flexDirection="row" gap={1}>
         <Text color="claude">dosi</Text>

@@ -95,6 +95,7 @@ expect "upgrade again: nothing to do" "$("$P/bin/dosi-upgrade")" '"changed":fals
 # Session start mentions a newer release, once it is known.
 release 0.1.18
 "$P/bin/dosi-upgrade" --check >/dev/null
+mkdir "$T/proj/dosi" # it is mentioned only where dosi is in use
 expect "session context names the newer release" "$(sh "$P/hooks/session-start.sh" </dev/null)" "dosi 0.1.18 is out (this machine runs 0.1.17)"
 
 # The minimum: a current release below it is not used, and a newest release
@@ -163,8 +164,8 @@ reset() { # <current> <model text>
   cp "$model" "$T/proj/dosi/models/hub.yml"
   release 0.3.1
 }
-before_call() {
-  printf '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"%s"}' "$T/proj" | python3 "$P/hooks/model-state.py"
+after_call() {
+  printf '{"tool_name":"Bash","tool_input":{"command":"ls"},"cwd":"%s"}' "$T/proj" | python3 "$P/hooks/model-state.py" --after 2>&1
 }
 min 0.2.3
 reset 0.2.4 broken
@@ -181,7 +182,7 @@ expect "the file is reported" "$out" '"files": ["dosi/model.yaml"]'
 grep -q 'version: new' "$model" && grep -q 'version: old' "$T"/data/model-backups/*/dosi/model.yaml \
   && ok "rewritten, the original kept" || bad "rewrite or backup missing"
 grep -q 'version: old' "$T/proj/dosi/models/hub.yml" && ok "hub snapshot untouched" || bad "hub snapshot rewritten"
-case "$(before_call)" in *"model files in its format"*) bad "told twice" ;; *) ok "told once" ;; esac
+case "$(after_call)" in *"model files in its format"*) bad "told twice" ;; *) ok "told once" ;; esac
 
 reset 0.2.4 broken
 expect "--force switches despite errors" "$("$P/bin/dosi-upgrade" --force)" '"rewritten": true'
@@ -196,7 +197,7 @@ min 0.2.1; reset 0.2.2 broken; min 0.2.3
 sh "$P/hooks/ensure-binary.sh" >/dev/null
 [ "$(current)" = 0.3.1 ] && grep -q 'version: old' "$T"/data/model-backups/*/dosi/model.yaml \
   && ok "automatic install backs up and goes on" || bad "automatic install: current $(current)"
-expect "the agent hears about it before its next call" "$(before_call)" "model files in its format"
-case "$(before_call)" in *"model files in its format"*) bad "notice repeated" ;; *) ok "notice given once" ;; esac
+expect "the agent hears about it after its next call" "$(after_call)" "model files in its format"
+case "$(after_call)" in *"model files in its format"*) bad "notice repeated" ;; *) ok "notice given once" ;; esac
 
 [ $fails -eq 0 ] && echo "upgrade: all cases pass" || exit 1

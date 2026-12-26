@@ -69,15 +69,6 @@ export function parseConnections(yaml: string): DosiConnection[] {
   return out
 }
 
-/** The `ASK:` line of `dosi-progress peek`: the question and its options. */
-export function parseAsk(peek: string): { id: string; text: string; options: string[] } | null {
-  const first = peek.split('\n')[0] ?? ''
-  if (!first.startsWith('ASK: ')) return null
-  const [text = '', ...options] = first.slice(5).split(' | ').map(s => s.trim())
-  const id = /dosi-progress answer (\S+)/.exec(peek)?.[1] ?? ''
-  return id ? { id, text, options } : null
-}
-
 export function parseMetrics(json: unknown): DosiMetric[] {
   return asList(json).map(m => ({
     name: asText(m.name),

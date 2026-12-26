@@ -2,7 +2,7 @@ import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
 import type { DosiFacts, DosiPaneTab } from '../types'
-import { progress, refresh, statusText } from './facts'
+import { refresh, statusText } from './facts'
 import { extractJson } from './parse'
 import { band, classify, markdownTable, pane, resultRow } from './views'
 
@@ -22,9 +22,7 @@ const htmlPath = atom({ plugin: 'dosi', key: 'htmlPath' } as const, '')
 const isSqlOpen = atom({ plugin: 'dosi', key: 'isSqlOpen' } as const, false)
 
 const RUNS_DOSI = /(^|[\s/;&|(])dosi\s/
-const TOUCHES_DOSI = /(^|[\s/;&|(])dosi(-progress)?\s/
 const DOSI_FILE = /(^|\/)(dosi\/(model|ontology)\.yaml|dosi-connections\.yaml)$/
-const ANSWERS = ['yes', 'later', 'never'] as const
 
 async function sync($: EngineInterface, force = false): Promise<DosiFacts | null> {
   try {
@@ -43,9 +41,9 @@ async function openPane($: EngineInterface, to?: DosiPaneTab, at?: string) {
   await $.ui.open({ id: PANE, title: 'dosi' })
 }
 
-function summary(f: DosiFacts | null, next: string): string {
+function summary(f: DosiFacts | null): string {
   if (!f) return 'dosi: no facts yet (the plugin is still starting).'
-  const lines: string[] = [`dosi · stage ${f.stage}${f.isBinReady ? '' : ' · binary still installing'}`]
+  const lines: string[] = [`dosi${f.isBinReady ? '' : ' · binary still installing'}`]
   const def = f.connections.find(c => c.isDefault) ?? f.connections[0]
   const others = f.connections.filter(c => c !== def).map(c => c.name)
   lines.push(
@@ -65,8 +63,7 @@ function summary(f: DosiFacts | null, next: string): string {
   lines.push(
     `ontology    ${f.ontology ? `${f.ontology.path} · ${f.ontology.concepts.length} concepts: ${f.ontology.concepts.join(', ')}` : '—'}`,
   )
-  const hint = next.split('\n')[0]?.replace(/^(HINT|ASK): /, '').split(' | ')[0]
-  lines.push(`next        ${hint || 'ask a data question'}`)
+  lines.push(`next        ${def || f.model ? 'ask a data question' : 'say "connect to my data"'}`)
   lines.push('more        /dosi lineage [metric] · /dosi metrics · /dosi refresh')
   return lines.join('\n')
 }
@@ -83,8 +80,8 @@ export const register: Register = on => {
   })
 
   on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const isDosi = TOUCHES_DOSI.test(e.command)
-    if (isDosi && RUNS_DOSI.test(e.command) && e.tool_use_id) {
+    const isDosi = RUNS_DOSI.test(e.command)
+    if (isDosi && e.tool_use_id) {
       const id = e.tool_use_id
       await update($, calls, all => {
         const kept = Object.entries(all).slice(-49)
@@ -120,7 +117,7 @@ export const register: Register = on => {
       return { text: markdownTable(ms.map(m => ({ metric: m.name, kind: m.kind, description: m.description })), 200) }
     }
     const f = await sync($, sub === 'refresh')
-    return { text: summary(f, await progress($, ['peek'])) }
+    return { text: summary(f) }
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -168,16 +165,6 @@ export const register: Register = on => {
     const drawn = band(els, f, {
       connect: () => void $.prompt.submit({ text: 'Connect to my data', asUser: true }),
       issues: () => void openPane($, 'issues'),
-      answer: async i => {
-        const ask = f.ask
-        if (!ask) return
-        await progress($, ['next'])
-        await progress($, ['answer', ask.id, ANSWERS[i] ?? 'later'])
-        if (i === 0) {
-          await $.prompt.submit({ text: `${ask.text}\n→ ${ask.options[0] ?? ''}` })
-        }
-        await sync($)
-      },
     })
     return drawn ?? next(e)
   })

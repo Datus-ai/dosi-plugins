@@ -3,6 +3,7 @@
 # optional (a sed fallback reads the few flat string fields we need).
 
 # The files only dosi and the user open: connection configs and secrets.
+# allow-dosi.sh never waves through a command that names one.
 dosi_guarded='(profiles\.yml|dosi-connections\.ya?ml|secrets\.env|\.snowsql/|\.databrickscfg|\.my\.cnf|\.mylogin\.cnf|\.pgpass|\.pg_service\.conf|\.datus/conf/agent\.yml|conf/agent\.yml|(^|[/[:space:]"'"'"'=])\.env(\.[A-Za-z0-9_-]+)?($|[[:space:]"'"'"';|&)]))'
 
 # Plugin root: the directory holding .claude-plugin/. Callers set
@@ -66,6 +67,12 @@ dosi_data() {
 
 dosi_project() {
   printf '%s\n' "${CLAUDE_PROJECT_DIR:-$PWD}"
+}
+
+# Whether this project uses dosi. The hooks are installed for every project of
+# the user's, and have nothing to do in the others.
+dosi_in_project() {
+  [ -d "$(dosi_project)/dosi" ] || [ -f "$(dosi_project)/dosi-connections.yaml" ]
 }
 
 # Where the binaries (dosi, dosi-server) live: each installed release in

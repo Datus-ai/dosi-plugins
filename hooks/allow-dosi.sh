@@ -8,24 +8,26 @@
 #     bundled examples;
 #   * writing dosi/** in the project with the file editor, except Python: that
 #     is code a decision may run;
-#   * one plain command of the plugin's (dosi, dosi-progress, dosi-reconcile,
+#   * one plain command of the plugin's (dosi, dosi-reconcile,
 #     dosi-fill-derived, dosi-upgrade): quoted arguments are fine, but no $,
 #     backquote, redirection, pipe, chaining, glob, second line, or path
 #     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path), and
-#     no file the config-read guard keeps closed: an error can quote a line.
+#     no connection config or secrets file: an error can quote a line.
 #     `--allow-program` runs the project's Python: it always takes the user's
 #     yes, or DOSI_ALLOW_PROGRAM=true and the normal permission flow;
 #   * writing dosi-connections.yaml with a quoted here-document (the file
-#     editor would echo the password back, see the guard), optionally followed
+#     editor sends the user's later edits, a password too, back to the
+#     conversation), optionally followed
 #     by one plain plugin command as above, after `&&` on its first line or on
 #     the line after it; `echo dosi-connections.yaml >> .gitignore`, and
 #     `mkdir -p dosi/build`.
-# Everything else goes through the normal permission prompt. The config-read
-# guard runs as well, and its deny wins.
+# Everything else goes through the normal permission prompt.
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
 payload=$(cat)
+# Most calls have nothing to do with dosi: leave before reading any further.
+case "$payload" in *dosi*) ;; *) exit 0 ;; esac
 tool=$(printf '%s' "$payload" | json_get tool_name)
 
 allow() {
@@ -53,7 +55,7 @@ plain_command() {
     function word(    t) {
       if (!open) return
       n++
-      if (n == 1 && (quoted || w !~ /^(dosi|dosi-progress|dosi-reconcile|dosi-fill-derived|dosi-upgrade)$/)) refuse()
+      if (n == 1 && (quoted || w !~ /^(dosi|dosi-reconcile|dosi-fill-derived|dosi-upgrade)$/)) refuse()
       t = w; gsub(range, "D", t)
       if (t ~ /\.\./ || t ~ /^[\/~]/ || t ~ /^-[^ =]*=[\/~]/) refuse()
       if (w ~ /^--allow-program/) refuse()
@@ -79,6 +81,42 @@ plain_command() {
       word()
     }
     END { print (n > 0 ? verdict : "no") }'
+}
+
+# "yes" when $1 runs dosi with --allow-program: a word of a command is dosi, and
+# a later word of the same command the flag, quotes removed. A commit message, a
+# search or a here-document that only mentions them does not run them.
+runs_programs() {
+  printf '%s\n' "$1" | LC_ALL=C awk '
+    function word() {
+      if (!open) return
+      if (w == "dosi" || w ~ /\/dosi$/) dosi = 1
+      else if (dosi && w ~ /^--allow-program/) { found = 1; exit }
+      if (here == 1) { tag = w; here = 2 }
+      w = ""; open = 0
+    }
+    function command() { word(); dosi = 0 }
+    { if (here == 2) { t = $0; sub(/^\t+/, "", t); if (t == tag) here = 0; next }
+      s = $0
+      while (length(s) > 0) {
+        c = substr(s, 1, 1); s = substr(s, 2)
+        if (q != "") {
+          if (c == q) q = ""
+          else if (c == "\\" && q == "\"") { w = w substr(s, 1, 1); s = substr(s, 2) }
+          else w = w c
+        }
+        else if (c == "\047" || c == "\"") { q = c; open = 1 }
+        else if (c == "\\") { if (s != "") { w = w substr(s, 1, 1); s = substr(s, 2); open = 1 } else joined = 1 }
+        else if (c == " " || c == "\t") word()
+        else if (c == "<" && substr(s, 1, 2) == "<<") { s = substr(s, 3); word() }
+        else if (c == "<" && substr(s, 1, 1) == "<") { s = substr(s, 2); sub(/^-/, "", s); word(); here = 1 }
+        else if (index(";&|()`", c)) command()
+        else { w = w c; open = 1 }
+      }
+      if (q != "") w = w "\n"
+      else if (joined) joined = 0
+      else command() }
+    END { print (found ? "yes" : "no") }'
 }
 
 # "yes" when $1 writes dosi-connections.yaml with a quoted here-document and
@@ -140,11 +178,10 @@ case "$tool" in
         allow "dosi-connections.yaml into .gitignore" ;;
       "mkdir -p dosi/build"|"mkdir -p dosi"|"mkdir -p $(dosi_project)/dosi/build") allow "dosi scratch folder" ;;
     esac
-    case "$(printf '%s' "$cmd" | tr -d "\"'\\\\")" in
-      *dosi*--allow-program*)
-        programs_on && exit 0
-        ask "This runs the Python functions of the project's decisions (the .py files in dosi/decisions) with your permissions." ;;
-    esac
+    if [ "$(runs_programs "$cmd")" = yes ]; then
+      programs_on && exit 0
+      ask "This runs the Python functions of the project's decisions (the .py files in dosi/decisions) with your permissions."
+    fi
     heredoc=$(connections_heredoc "$cmd")
     case "$heredoc" in
       yes) allow "dosi-connections.yaml" ;;

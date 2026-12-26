@@ -58,17 +58,12 @@ try {
   await check('an unrelated command is left alone', () => assert.ok(r[1].ok && r[1].text.includes('hello') && !/dosi/i.test(r[1].text), r[1].text))
   await check('a skill loads, with its folder', () => assert.ok(r[2].ok && /dosi-query/.test(r[2].text) && r[2].text.length > 1000, r[2].text.slice(0, 300)))
 
-  // A project with an old-format model and files the agent must not read.
+  // A project with an old-format model.
   const model = join(project, 'dosi/model.yaml')
   writeFileSync(model, historical)
-  writeFileSync(join(project, '.env'), 'PASSWORD=hunter2\n')
-  writeFileSync(join(project, 'dosi-connections.yaml'), 'datasources: {x: {password: hunter2}}\n')
   const broken = 'version: 0.3.0.dev0\nname: shop\ndatasets:\n  - name: orders\n    source: orders\n    fields:\n      - name: amount\n        expression: {dialects: [{dialect: ANSI_SQL, expression: amount}]}\nmetrics:\n  - name: revenue\n    expression: {dialects: [{dialect: ANSI_SQL, expression: \'SUM(orders.missing)\'}]}\n'
   r = run(project, [
     ['read', { file_path: 'dosi/model.yaml' }],
-    ['read', { file_path: 'dosi-connections.yaml' }],
-    bash('cat .env'),
-    ['grep', { pattern: 'password', path: 'dosi-connections.yaml' }],
     ['write', { file_path: 'dosi/model.yaml', content: broken }],
     bash('ls dosi'),
     bash('ls dosi'),
@@ -83,20 +78,15 @@ try {
     bash('dosi validate --format json'),
   ])
   await check('an old model is upgraded before it is read', () => assert.ok(r[0].ok && r[0].text.includes('0.3.0.dev0'), r[0].text))
-  await check('connection configs and .env stay closed', () => {
-    for (const i of [1, 2, 3]) assert.ok(!r[i].ok && /^(Error: )?Blocked: /.test(r[i].text), r[i].text)
-    assert.ok(!readFileSync(log, 'utf8').includes('hunter2'))
+  await check('a broken write is reported with the write', () => assert.match(r[1].text, /missing/))
+  await check('and not again after the calls that follow', () => {
+    for (const i of [2, 3]) assert.doesNotMatch(r[i].text, /missing/)
   })
-  await check('a broken write is reported with the write', () => assert.match(r[4].text, /missing/))
-  await check('known errors are repeated once, not on every call', () => {
-    assert.match(r[5].text, /missing/)
-    assert.doesNotMatch(r[6].text, /missing/)
-  })
-  await check('a fix is accepted quietly', () => assert.ok(r[7].ok && !/validate failed/.test(r[7].text), r[7].text))
-  await check('dosi reads the project\'s model', () => assert.ok(r[8].ok && r[8].text.includes('revenue'), r[8].text))
-  await check('an edit made by a shell command is checked', () => assert.match(r[9].text, /gone/))
-  await check(`${first.tools.includes('apply_patch') ? 'apply_patch' : 'edit'} repairs it`, () => assert.ok(r[11].ok && !/validate failed/.test(r[11].text), r[11].text))
-  await check('the model is valid at the end', () => assert.ok(r[12].ok && /"compile_errors": \[\]/.test(r[12].text), r[12].text))
+  await check('a fix is accepted quietly', () => assert.ok(r[4].ok && !/validate failed/.test(r[4].text), r[4].text))
+  await check('dosi reads the project\'s model', () => assert.ok(r[5].ok && r[5].text.includes('revenue'), r[5].text))
+  await check('an edit made by a shell command is checked', () => assert.match(r[6].text, /gone/))
+  await check(`${first.tools.includes('apply_patch') ? 'apply_patch' : 'edit'} repairs it`, () => assert.ok(r[8].ok && !/validate failed/.test(r[8].text), r[8].text))
+  await check('the model is valid at the end', () => assert.ok(r[9].ok && /"compile_errors": \[\]/.test(r[9].text), r[9].text))
 } finally {
   finish()
 }

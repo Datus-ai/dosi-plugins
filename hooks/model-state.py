@@ -1,16 +1,23 @@
 #!/usr/bin/env python3
-"""Load managed model files through Dosi before host file tools use them.
+"""Load a project's model files through Dosi, and tell which ones changed.
 
-This is ordinary model validation, not a YAML converter. Cache only stable
-versions actually loaded. The host may still read invalid files to repair them.
-A successful load does not reject an edit just because it normalized the file.
+This is ordinary model validation, not a YAML converter; loading a file in an
+older format rewrites it. Cache only stable versions actually loaded.
+
+When a session starts (no arguments), every model file is loaded, so that later
+only what changed since is. What the agent should know is printed: the errors
+there are, and what an automatic dosi install did to the files.
 
 With --after (after a tool call), only the YAML/JSON files under dosi/ that
 changed since their last load are loaded. Their problems go to stderr
 (exit 2). Without problems, the changed paths are printed, one per line,
 with any changed dosi/**/*.decision (remembered, not loaded here). Hub
 snapshots (dosi/models/) are loaded only when the call names them, and are
-not printed: nothing else reads them.
+not printed: nothing else reads them. A line that starts with "!" is what an
+automatic install did, told once.
+
+While dosi is still installing nothing is checked nor remembered: the next call
+checks it.
 """
 import hashlib
 import json
@@ -143,10 +150,9 @@ def main():
             if after:
                 changed.append(str(path))
     if after:
-        # After a tool call: only the files under dosi/ that changed since they
-        # were last loaded (the file tool hook loads them before each call), so
-        # a call that left the model alone is never blamed for its errors.
-        # A Hub snapshot counts only when the call names it, as before a call.
+        # Only the files under dosi/ that changed since they were last loaded,
+        # so that a call which left the model alone is not told its errors. A
+        # Hub snapshot counts only when the call names it.
         files = under_dosi(project, SUFFIXES)
         prefix = str((project / "dosi").resolve()) + os.sep
         for gone in [k for k in cache if k.startswith(prefix) and not Path(k).is_file()]:
@@ -171,8 +177,7 @@ def main():
             proc = subprocess.run([str(ROOT / "bin/dosi"), "--model", str(path), "--format", "json", "validate"],
                                   cwd=project, env=env, capture_output=True, text=True, timeout=50)
             if proc.returncode == 3:
-                print("Dosi is still installing. Retry the model file operation when installation finishes.", file=sys.stderr)
-                return 2
+                return 0
             current = signature(path)
             if current == before:
                 # Cache failures too so an invalid file remains editable. Its next
@@ -189,18 +194,17 @@ def main():
     with tempfile.NamedTemporaryFile(mode="w", dir=cache_dir, delete=False) as tmp:
         json.dump(cache, tmp)
     os.replace(tmp.name, cache_file)
-    messages = []
+    notice = upgrade_notice(project)
     if problems:
-        messages.append("Model validation found errors; read the file to repair them:\n" + "\n".join(problems))
-    if after and messages:
-        print(messages[0], file=sys.stderr)
-        return 2
-    if not after and (notice := upgrade_notice(project)):
-        messages.append(notice)
-    if messages:
-        message = "\n".join(messages)
-        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PreToolUse", "additionalContext": message}}))
-    elif after:
+        found = "Model validation found errors; read the file to repair them:\n" + "\n".join(problems)
+        if after:
+            found += "\nIf you did not change them, the user or another program did: tell the user instead of changing them."
+            print("\n".join(filter(None, [found, notice])), file=sys.stderr)
+            return 2
+        print(found)
+    if notice:
+        print("!" + notice if after else notice)
+    if after:
         # validate-on-edit.sh reads these and checks the documents together;
         # an independent file is done once it has loaded on its own.
         for path in changed:

@@ -19,7 +19,6 @@ check allow "dosi select --format json --execute --from orders --fields orders.o
 check allow 'dosi-reconcile --reference dosi/build/ref.tsv --key region=region --same-names --group-by customers.region'
 check allow 'dosi-fill-derived'
 check allow 'dosi-upgrade --check'
-check allow 'dosi-progress answer h_ontology later'
 check allow 'dosi --model dosi/build/trial.yaml query --format json --execute --metrics revenue'
 check allow 'dosi attribute-dimensions --format json --metric revenue --baseline 2026-08-01..2026-09-01 --current 2026-09-01..2026-10-01 --dimensions customers.region'
 check allow "dosi attribute-metrics --format json --metric revenue --baseline '2026-08-01..2026-09-01' --current 2026-09-01..2026-10-01"
@@ -95,6 +94,7 @@ decide() {
   case "$out" in *'"allow"'*) got=allow ;; *'"ask"'*) got=ask ;; *) got=normal ;; esac
   if [ "$got" != "$want" ]; then echo "FAIL want=$want got=$got (DOSI_ALLOW_PROGRAM=$programs): $payload"; fails=$((fails + 1)); fi
 }
+bash_call() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
 proj=$(mktemp -d)
 mkdir -p "$proj/dosi/decisions"
 run='{"tool_name":"mcp__plugin_dosi_dosi__run_decision","tool_input":{"name":"credit"}}'
@@ -103,6 +103,17 @@ decide ask '' "$cli"
 decide ask false "$cli"
 for flag in '--\"allow-program\"' "--allow-'program'" '--allow-pro\\gram' "'--allow-program'"; do
   decide ask '' '{"tool_name":"Bash","tool_input":{"command":"dosi decision run credit --connection warehouse '"$flag"'"}}'
+done
+for cmd in 'cd app && dosi decision run credit --allow-program' '/opt/bin/dosi decision run credit --allow-program' \
+  'timeout 60 dosi decision run credit --allow-program | head' 'X=$(dosi decision run credit --allow-program)' \
+  "dosi decision run credit \\${nl}  --allow-program" "cat <<'EOF'${nl}x${nl}EOF${nl}dosi decision run credit --allow-program"; do
+  decide ask '' "$(bash_call "$cmd")"
+done
+# Naming them runs nothing.
+for cmd in 'git commit -m "dosi: --allow-program docs"' 'grep -rn "dosi decision run --allow-program" README.md' \
+  "git commit -m \"dosi${nl}${nl}dosi decision run --allow-program\"" "cat > run.sh <<'EOF'${nl}dosi decision run credit --allow-program${nl}EOF" \
+  'dosi validate; grep -- --allow-program README.md'; do
+  decide normal '' "$(bash_call "$cmd")"
 done
 decide normal true "$cli"
 decide allow '' "$run"
@@ -117,19 +128,4 @@ decide allow '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/
 decide normal '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/card.py"}}'
 decide normal true '{"tool_name":"Edit","tool_input":{"file_path":"'"$proj"'/dosi/decisions/card.py"}}'
 rm -rf "$proj"
-# The config-read guard holds whatever permissions are given.
-guard() {
-  want=$1 cmd=$2
-  payload=$(python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$cmd")
-  if printf '%s' "$payload" | sh "$here/hooks/guard-config-read.sh" 2>/dev/null; then got=pass; else got=deny; fi
-  if [ "$got" != "$want" ]; then echo "FAIL want=$want got=$got: $cmd"; fails=$((fails + 1)); fi
-}
-guard deny 'cat dosi-connections.yaml'
-guard deny 'cd app && head -3 .env'
-guard deny 'dosi decision check .dosi/run/x/y --expect-file .env'
-guard deny 'dosi decision check .dosi/run/x/y --expect-file="profiles.yml"'
-guard pass 'dosi decision check .dosi/run/x/y --expect-file dosi/decisions/x.check'
-guard pass 'dosi --connections dosi-connections.yaml connection list'
-guard pass 'test -f .env && echo exists'
-guard pass 'cat dosi/environment.md'
 [ $fails -eq 0 ] && echo "allow-dosi.sh: all cases pass" || exit 1
