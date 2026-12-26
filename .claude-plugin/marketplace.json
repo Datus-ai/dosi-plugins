@@ -10,7 +10,7 @@
     {
       "name": "dosi",
       "source": "./",
-      "description": "Dosi semantic layer for Claude Code — metrics, lineage and ontology over your warehouse, with optional Datus Studio MCP connectivity."
+      "description": "Dosi data semantic layer for coding agents — metrics, lineage, decisions and ontology over your warehouse, with optional Datus Studio MCP connectivity."
     }
   ]
 }

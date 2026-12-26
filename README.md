@@ -2,20 +2,36 @@
 
 **English** | [简体中文](README.zh-CN.md)
 
-Ask data questions in Claude Code (and other coding agents) and get answers
-computed from governed metrics. [Dosi](https://dosi.datus.ai) is a local
-semantic layer built on Apache Ossie (formerly OSI). From inside the agent it can:
+[Dosi](https://dosi.datus.ai) is a local data semantic layer built on Apache
+Ossie (formerly OSI). This repository holds its plugins for coding agents.
+Claude Code, Codex and DeepSeek Harness each have a plugin of their own; other
+agents use the same skills. From inside the agent you can:
 
 - connect to your warehouse or a local file
-- generate a semantic model
-- answer questions with metrics (and show the SQL when you ask)
-- show metric lineage
+- build a semantic model with reusable metrics
+- ask questions, answered from those metrics (with the SQL when you ask)
+- see how a metric is computed and where its data comes from
+- turn a recurring judgement into a decision: a rule over your metrics
 - build an ontology, once your questions need one
+
+| | Claude Code | Codex | DeepSeek Harness | Other agents |
+|---|---|---|---|---|
+| Install | [plugin](#claude-code) | [plugin](#codex) | [plugin](#deepseek-harness) | [one sentence](#other-agents) |
+| Skills | yes | yes | yes | yes |
+| How the agent runs dosi | MCP tools | MCP tools | command line | command line, or [MCP](https://dosi.datus.ai/agents/mcp-server/) if you set it up |
+| dosi installed for you | yes | yes | yes | by the agent, as it follows the guide |
+| Model checked after every edit | yes | yes | yes | by the skills' own rules |
+| Beside the conversation | [status line, `/dosi`, lineage pane](#claude-code-status-pane-and-result-tables) | no | [Dosi page](#deepseek-harness-the-dosi-page) | no |
 
 Local analysis runs on your machine. You can also connect to Datus Studio
 for shared metric definitions, model reviews and scheduled alerts.
 
 ## Install
+
+The three plugins download the newest dosi release in the background the first
+time they start (about 10 seconds), so there is nothing else to install. Later,
+say "upgrade dosi" in the conversation to move to a newer release; the plugin
+also mentions one when it is out.
 
 ### Claude Code
 
@@ -26,11 +42,7 @@ Type at the Claude Code prompt:
 /plugin install dosi@dosi-plugins
 ```
 
-Then run `/reload-plugins`, or start a new session. On its first start the
-plugin downloads the newest dosi release in the background (about 10
-seconds), so there is nothing else to install. Later, say "upgrade dosi" in
-the conversation to move to a newer release; the plugin also mentions one
-when it is out.
+Then run `/reload-plugins`, or start a new session.
 
 On Claude Code 2.1.275 or later, one line does both steps:
 `/plugin install dosi --marketplace Datus-ai/dosi-plugins`. From a shell, run
@@ -38,13 +50,31 @@ On Claude Code 2.1.275 or later, one line does both steps:
 
 ### Codex
 
-Run `codex plugin marketplace add Datus-ai/dosi-plugins`, then open
-`/plugins` and install **dosi**. For a guided install with Studio, use
-the prompts below.
+```bash
+codex plugin marketplace add Datus-ai/dosi-plugins
+codex plugin add dosi@dosi-plugins
+```
 
-### Other coding agents
+Or, after the first command, open `/plugins` in Codex and install **dosi**.
+Codex's sandbox blocks the network by default: allow it for the session before
+you connect a cloud warehouse. Local files need nothing.
+[More about Codex](https://dosi.datus.ai/agents/codex/)
 
-Say this to DeepSeek Harness, Gemini CLI, Grok, Cursor, or any other agent:
+### DeepSeek Harness
+
+In the web UI, open **Plugins → Add plugin** and enter
+`https://github.com/Datus-ai/dosi-plugins`. Or from a shell:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add github:Datus-ai/dosi-plugins
+```
+
+Both need `pnpm` on your `PATH`. Restart DeepSeek Harness to load the plugin.
+[More about DeepSeek Harness](https://dosi.datus.ai/agents/deepseek-harness/)
+
+### Other agents
+
+Say this to Gemini CLI, Cursor, OpenCode, Grok, or any other agent:
 
 > Install Dosi by following https://dosi.datus.ai/agent-install.md
 
@@ -85,17 +115,17 @@ locally still needs a local data connection.
 
 ## Tutorial: from zero to ontology in 10 minutes
 
-Use the sample dataset (200k orders, with customers and products) in an empty folder:
+The steps are the same in every agent. Put the sample dataset (200k orders, with
+customers and products) in an empty folder:
 
 ```bash
 mkdir dosi-try && cd dosi-try
 curl -fsSLO https://dosi.datus.ai/orders-200k.duckdb
-claude
 ```
 
-Then type each prompt below in order. Every step was run end to end, and
-the times are measured. At any point, `/dosi` shows where you are and what
-to try next.
+Start your agent in that folder, or open a session on it in DeepSeek Harness,
+and type each prompt below in order. The times were measured in Claude Code;
+other agents and models differ.
 
 ### 1. Connect, about 10 s
 
@@ -112,7 +142,7 @@ With your own data, this is where it detects your dbt project or Cube
 
 > Build a semantic model for this data
 
-Claude reads the schema, writes `dosi/model.yaml` (Apache Ossie) and
+The agent reads the schema, writes `dosi/model.yaml` (Apache Ossie) and
 validates it. Expected: 3 datasets, 2 relationships and about 9 metrics.
 You then get **at most three questions** about business meaning, for
 example "should revenue include cancelled orders?". Each comes with a
@@ -130,9 +160,10 @@ source and row count. Ask follow-ups freely: "only north", "by week",
 
 > How is revenue calculated?
 
-Expected: a lineage tree in the chat (table → dataset → metric).
-`/dosi lineage revenue` opens the full graph in a pane; ask for a lineage
-page to get a self-contained HTML file.
+Expected: a lineage tree in the chat (table → dataset → metric). Ask for a
+lineage page to get the full graph as a self-contained HTML file. In Claude Code,
+`/dosi lineage revenue` opens it in a pane; in DeepSeek Harness, open the metric
+on the Dosi page.
 
 ### 5. Ask for records, about 20 s
 
@@ -187,10 +218,13 @@ after you say yes: each time on the command line, or once for the session with
 The language and the commands are documented in
 [Decisions](https://dosi.datus.ai/reference/decisions/).
 
-## In Claude Code: status, pane and result tables
+## What each agent adds
 
-In Claude Code the plugin also draws its own interface. None of it changes
-what Claude reads, and every step above works the same without it.
+Every step above works the same without these.
+
+### Claude Code: status, pane and result tables
+
+The plugin draws its own interface. None of it changes what Claude reads.
 
 - **Status line**: the live state of the project, for example
   `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`. It updates after
@@ -210,9 +244,24 @@ what Claude reads, and every step above works the same without it.
   the source and row count underneath and the SQL one click away. A failed
   command shows as the error, its cause and what to try next.
 
+### DeepSeek Harness: the Dosi page
+
+In the web UI, open the right sidebar and choose **Dosi**. It shows the current
+project's connections, errors in the model, and every metric and dataset with its
+definition and where it comes from. With decisions, it draws each one as a tree
+and lets you try other parameter values; with an ontology, it lists the business
+concepts and their links. It updates when the model changes.
+
+![The Dosi page in DeepSeek Harness: connections, the model, and the definition and lineage of a metric](dsh/intro.webp)
+
+### Codex: read-only tools
+
+dosi's MCP tools are marked read-only, so Codex can call them without asking, in
+`codex exec` too. `/mcp` lists them.
+
 ## Your own data
 
-Start Claude Code in your project folder and just ask a data question. The
+Start your agent in your project folder and just ask a data question. The
 plugin behaves the same way as in the tutorial, with one difference in
 step 1:
 
@@ -223,7 +272,7 @@ step 1:
 | `.duckdb` / `.sqlite` files | Connects directly, as in the tutorial |
 | nothing | Asks where your data lives (only what you have not said already), then writes the connection |
 
-Claude never asks for your passwords. For a password it writes a `${NAME}`
+The agent never asks for your passwords. For a password it writes a `${NAME}`
 placeholder and asks you to fill it in yourself: replace it in
 `dosi-connections.yaml` (git-ignored; a plain password there is fine), or put
 `NAME=...` in `~/.config/dosi/secrets.env`. The next call picks it up, no
@@ -246,7 +295,7 @@ Code refuse to read them, add rules to `~/.claude/settings.json`:
 | [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | Manage Studio monitors, inspect observations and acknowledge alerts |
 | [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | Discover published Subagents and Decisions, ask follow-ups and evaluate decisions |
 | `bin/datus-studio` | Set up and verify the optional Studio connection and manage host OAuth |
-| `skills/dosi-connect` | Connects to a warehouse or local file. Converts dbt / Cube settings with `dosi migrate conf`. Secrets never enter the chat |
+| `skills/dosi-connect` | Connects to a warehouse or local file. Converts dbt / Cube settings with `dosi migrate conf`. You fill in passwords yourself, outside the chat |
 | `skills/dosi-model` | Generates and edits `dosi/model.yaml` (Apache Ossie) |
 | `skills/dosi-query` | Answers with metrics (`query`), records (`select`) and change attribution (`attribute-metrics`, `attribute-dimensions`) |
 | `skills/dosi-view` | Shows metric lineage and the ontology graph, in the chat and as a local HTML page |
@@ -258,7 +307,7 @@ Code refuse to read them, add rules to `~/.claude/settings.json`:
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
 | `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and says whether it could decide, or what is missing |
 | `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
-| `.codex-plugin/`, `dsh/` | The same skills and hooks for Codex and DeepSeek Harness. In DeepSeek Harness's web UI, `dsh/` also adds a **Dosi** page to the right sidebar: connections, model errors, metrics, lineage, business concepts, and decision trees you can try with other parameters |
+| `.claude-plugin/`, `.codex-plugin/`, `dsh/` | What each agent loads: the Claude Code and Codex manifests, and the DeepSeek Harness plugin with its **Dosi** page. All three share the skills and the checks above |
 
 ### Files it creates in your project
 
@@ -274,12 +323,21 @@ dosi-connections.yaml    # generated connections; may hold secrets, so it is add
 
 | Symptom | Fix |
 |---|---|
-| `Plugin "dosi" not found in any marketplace` | Your Claude Code is older than 2.1.275. Use the two-line install above |
-| `dosi_installing` | The first binary download is still running. Wait a few seconds; Claude retries on its own |
+| Claude Code: `Plugin "dosi" not found in any marketplace` | Your Claude Code is older than 2.1.275. Use the two-line install above |
+| `dosi_installing` | The first binary download is still running. Wait a few seconds; the agent retries on its own |
+| Codex: `network_blocked` | Network access is off for the session. Allow it, then ask again |
+| Codex: no `dosi` server in `/mcp` | The first download had not finished when the session started. Start a new session |
+| DeepSeek Harness: **Add plugin** fails | `pnpm` is not on the `PATH` it runs with. Install it, then try again |
+| DeepSeek Harness: no **Dosi** in the right sidebar | The plugin is older than the page. Run the `add` command again, then restart |
 | `install_failed` behind a restricted network | Set `DOSI_SOURCE=oss` (Aliyun mirror), or `DOSI_SOURCE=cloudflare`, then start a new session |
 
-To uninstall, run `/plugin uninstall dosi@dosi-plugins`. That also removes
-the downloaded binary.
+### Update and uninstall
+
+| Agent | Update the plugin | Uninstall |
+|---|---|---|
+| Claude Code | `claude plugin marketplace update dosi-plugins`, then `claude plugin update dosi@dosi-plugins` | `/plugin uninstall dosi@dosi-plugins`, which also removes the downloaded binary |
+| Codex | `codex plugin marketplace upgrade dosi-plugins`, then `codex plugin add dosi@dosi-plugins` | `codex plugin remove dosi@dosi-plugins` |
+| DeepSeek Harness | Run the `add` command again, then restart | `npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi` |
 
 ## Privacy
 
