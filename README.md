@@ -340,7 +340,14 @@ dosi-connections.yaml    # generated connections; may hold secrets, so it is add
 |---|---|---|
 | Claude Code | `claude plugin marketplace update dosi-plugins`, then `claude plugin update dosi@dosi-plugins` | `/plugin uninstall dosi@dosi-plugins`, which also removes the downloaded binary |
 | Codex | `codex plugin marketplace upgrade dosi-plugins`, then `codex plugin add dosi@dosi-plugins` | `codex plugin remove dosi@dosi-plugins` |
-| DeepSeek Harness | Run the `add` command again, then restart | `npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi` |
+| DeepSeek Harness | Run the `add` command again, then restart | `npx @deepseek-ai/dsh plugin --profile web remove dsh-dosi-semantic-layer` |
+
+The DeepSeek Harness package was called `dsh-plugin-dosi` up to 0.2.0. If you have
+that one, remove it before you run the `add` command, or both stay installed:
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi
+```
 
 ## Privacy
 

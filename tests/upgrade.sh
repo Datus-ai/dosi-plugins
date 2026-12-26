@@ -78,7 +78,8 @@ expect "the installer learns the channel" "$(cat "$HOME/report")" "unknown plugi
 agent_at() { env -u DOSI_AGENT DOSI_LIB_ROOT="$1" sh -c '. "$0/hooks/lib.sh"; dosi_agent' "$P"; }
 expect "codex by its plugin directory" "$(agent_at "$HOME/.codex/plugins/cache/x/dosi/1")" codex
 expect "claude code by its plugin directory" "$(agent_at "$HOME/.claude/plugins/cache/x/dosi/1")" claude-code
-expect "dsh by its package" "$(agent_at "/w/node_modules/dsh-plugin-dosi")" dsh
+expect "dsh by its package" "$(agent_at "/w/node_modules/dsh-dosi-semantic-layer")" dsh
+expect "dsh by its package before the rename" "$(agent_at "/w/node_modules/dsh-plugin-dosi")" dsh
 expect "the shim runs it" "$("$P/bin/dosi" --version)" "dosi 0.1.16"
 
 # Checking and upgrading.

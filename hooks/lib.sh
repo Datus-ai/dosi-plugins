@@ -128,7 +128,7 @@ dosi_agent() {
   case "${DOSI_LIB_ROOT:-$(dosi_root)}" in
     "${CODEX_HOME:-$HOME/.codex}"/*) echo codex ;;
     "${CLAUDE_CONFIG_DIR:-$HOME/.claude}"/*) echo claude-code ;;
-    "$HOME"/.dsh/*|*/dsh-plugin-dosi*) echo dsh ;;
+    "$HOME"/.dsh/*|*/dsh-dosi-semantic-layer*|*/dsh-plugin-dosi*) echo dsh ;;
     "$HOME"/.gemini/*) echo gemini-cli ;;
     "$HOME"/.grok/*) echo grok ;;
     "$HOME"/.copilot/*) echo copilot ;;
