@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "Dosi: data semantic layer",
-    "description": "Build reusable metrics, semantic models, ontologies and data decisions on your warehouse or local files. Definitions live in your project as Apache Ossie files, and every answer is computed from them.",
+    "description": "Build reusable metrics, semantic models, ontologies and data decisions on your warehouse or local files. Definitions are files in your project, with models and ontologies in the Apache Ossie format, and every answer is computed from them.",
     "detail": "dsh/intro.md"
   }
 }
