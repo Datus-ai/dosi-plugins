@@ -355,4 +355,8 @@ to disable that report.
 
 ## License
 
-Elastic License 2.0.
+Copyright (c) 2025-present DatusAI, Inc.
+
+The plugin code in this repository is licensed under [Apache-2.0](LICENSE). The
+plugin downloads and runs the dosi engine, which is licensed separately under
+the [Elastic License 2.0](https://github.com/Datus-ai/dosi-dist/blob/main/LICENSE).

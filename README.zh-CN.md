@@ -309,4 +309,7 @@ Studio 执行。OAuth 凭据由客户端管理。编程智能体自身的数据�
 
 ## 许可证
 
-Elastic License 2.0。
+Copyright (c) 2025-present DatusAI, Inc.
+
+本仓库中的插件代码采用 [Apache-2.0](LICENSE)。插件会下载并运行 dosi 引擎，引擎单独采用
+[Elastic License 2.0](https://github.com/Datus-ai/dosi-dist/blob/main/LICENSE)。
