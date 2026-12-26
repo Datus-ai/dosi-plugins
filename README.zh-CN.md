@@ -2,19 +2,32 @@
 
 [English](README.md) | **简体中文**
 
-在 Claude Code（以及其他编程智能体）里直接问数据问题，答案由受治理的指标计算得出。
-[Dosi](https://dosi.datus.ai) 是一个基于 Apache Ossie（原 OSI）的本地语义层。
-在智能体里，它可以：
+[Dosi](https://dosi.datus.ai/zh/) 是一个基于 Apache Ossie（原 OSI）的本地数据语义层，
+这个仓库是它面向各种编程智能体的插件。Claude Code、Codex 和 DeepSeek Harness 各有专门的插件，
+其他智能体使用同一套 skill。在智能体里，你可以：
 
-- 连接你的数仓或本地文件
-- 生成语义模型
-- 用指标回答问题（你要时也给出 SQL）
-- 展示指标血缘
-- 在问题需要时构建 ontology
+- 连接数仓或本地文件
+- 构建语义模型和可复用的指标
+- 直接提问，答案由这些指标计算得出（你要时也给出 SQL）
+- 查看指标是怎么算的、数据从哪里来
+- 把反复要做的判断写成决策：建在指标上的规则
+- 在问题需要时构建本体（ontology）
+
+| | Claude Code | Codex | DeepSeek Harness | 其他智能体 |
+|---|---|---|---|---|
+| 安装方式 | [插件](#claude-code) | [插件](#codex) | [插件](#deepseek-harness) | [一句话安装](#其他智能体) |
+| 各个 skill | 有 | 有 | 有 | 有 |
+| 智能体怎样调用 dosi | MCP 工具 | MCP 工具 | 命令行 | 命令行，也可以自己配置 [MCP](https://dosi.datus.ai/zh/agents/mcp-server/) |
+| 自动安装 dosi | 有 | 有 | 有 | 由智能体按安装说明完成 |
+| 每次改模型后自动校验 | 有 | 有 | 有 | 靠 skill 里的规则 |
+| 对话旁边的界面 | [状态栏、`/dosi`、血缘面板](#claude-code状态面板与结果表格) | 没有 | [Dosi 页面](#deepseek-harnessdosi-页面) | 没有 |
 
 本地分析在你的机器上运行。你也可以连接 Datus Studio，与团队共享指标定义、提交模型审核、配置监控和告警。
 
 ## 安装
+
+三个插件首次启动时都会在后台下载最新版 dosi（约 10 秒），无需再安装其他东西。之后在对话里说
+“升级 dosi”就能更新到新版本；有新版本发布时，插件也会提一句。
 
 ### Claude Code
 
@@ -25,9 +38,7 @@
 /plugin install dosi@dosi-plugins
 ```
 
-然后运行 `/reload-plugins`，或开启新会话。插件首次启动时会在后台下载最新版
-dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升级 dosi”就能更新到新版本；
-有新版本发布时，插件也会提一句。
+然后运行 `/reload-plugins`，或开启新会话。
 
 在 Claude Code 2.1.275 及以上版本，一行即可完成两步：
 `/plugin install dosi --marketplace Datus-ai/dosi-plugins`。在 shell 中则运行
@@ -35,12 +46,30 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 
 ### Codex
 
-运行 `codex plugin marketplace add Datus-ai/dosi-plugins`，然后打开
-`/plugins` 安装 **dosi**。如需同时连接 Studio，可直接使用下方的安装提示词。
+```bash
+codex plugin marketplace add Datus-ai/dosi-plugins
+codex plugin add dosi@dosi-plugins
+```
 
-### 其他编程智能体
+也可以在运行第一条命令后，在 Codex 里打开 `/plugins` 安装 **dosi**。
+Codex 的沙箱默认不能访问网络，连接云上数仓之前，需要先为会话放开网络；本地文件不受影响。
+[Codex 使用说明](https://dosi.datus.ai/zh/agents/codex/)
 
-对 DeepSeek Harness、Gemini CLI、Grok、Cursor 或其他任何智能体说：
+### DeepSeek Harness
+
+在网页界面打开**插件 → 添加插件**，填入 `https://github.com/Datus-ai/dosi-plugins`。
+也可以在 shell 中运行：
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web add github:Datus-ai/dosi-plugins
+```
+
+两种方式都要求 `PATH` 上有 `pnpm`。装好后重启 DeepSeek Harness 生效。
+[DeepSeek Harness 使用说明](https://dosi.datus.ai/zh/agents/deepseek-harness/)
+
+### 其他智能体
+
+对 Gemini CLI、Cursor、OpenCode、Grok 或其他任何智能体说：
 
 > 按照 https://dosi.datus.ai/agent-install.md 安装 Dosi
 
@@ -79,16 +108,15 @@ dosi（约 10 秒），无需再安装其他东西。之后在对话里说“升
 
 ## 教程：10 分钟从零到 ontology
 
-在一个空目录里使用示例数据集（20 万条订单，含客户和商品）：
+在各个智能体里步骤都一样。把示例数据集（20 万条订单，含客户和商品）放进一个空目录：
 
 ```bash
 mkdir dosi-try && cd dosi-try
 curl -fsSLO https://dosi.datus.ai/orders-200k.duckdb
-claude
 ```
 
-然后依次输入下面的提示。每一步都完整跑通过，耗时为实测值。任何时候输入 `/dosi`
-都能看到当前进度和下一步可以尝试什么。
+在这个目录里启动你的智能体（DeepSeek Harness 则是在这个目录里开一个会话），然后依次输入下面的提示。
+耗时是在 Claude Code 里实测的，换成其他智能体或模型会有出入。
 
 ### 1. 连接数据，约 10 秒
 
@@ -104,7 +132,7 @@ claude
 
 > 给这些数据建一个语义模型
 
-Claude 读取 schema，写出 `dosi/model.yaml`（Apache Ossie）并完成校验。
+智能体读取 schema，写出 `dosi/model.yaml`（Apache Ossie）并完成校验。
 预期结果：3 个数据集、2 个关系、约 9 个指标。随后你会收到**最多三个**关于业务含义的问题，
 例如"销售额是否包含已取消的订单？"。每个问题都附带推荐答案；选一个，或者直接说"按推荐的来"。
 
@@ -119,8 +147,8 @@ Claude 读取 schema，写出 `dosi/model.yaml`（Apache Ossie）并完成校验
 
 > 销售额是怎么算出来的？
 
-预期输出：对话中的血缘树（表 → 数据集 → 指标）。`/dosi lineage revenue` 会在面板里打开完整的血缘图；
-想要网页文件时说一声，会生成一个独立的 HTML 页面。
+预期输出：对话中的血缘树（表 → 数据集 → 指标）。想看完整的血缘图，说一声就会生成一个独立的 HTML 页面。
+在 Claude Code 里，也可以用 `/dosi lineage revenue` 在面板里打开；在 DeepSeek Harness 里，到 Dosi 页面点开这个指标。
 
 ### 5. 查询明细记录，约 20 秒
 
@@ -165,10 +193,13 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 
 语言和命令见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)。
 
-## 在 Claude Code 中：状态、面板与结果表格
+## 各个智能体独有的功能
 
-在 Claude Code 中，插件还会绘制自己的界面。这些都不会改变 Claude 读到的内容；
-没有它们，上面的每一步也照常可用。
+没有这些，上面的每一步也照常可用。
+
+### Claude Code：状态、面板与结果表格
+
+插件会绘制自己的界面，这些都不会改变 Claude 读到的内容。
 
 - **状态栏**：项目的实时状态，例如 `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`。
   每次执行 dosi 命令、每次修改 `dosi/*.yaml` 后都会更新；项目里既没有连接也没有模型时不显示。
@@ -181,9 +212,20 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 - **结果展示**：`dosi … --format json` 的结果显示为表格，下方注明数据来源和行数，
   SQL 点一下即可展开。命令出错时显示错误、原因和下一步建议。
 
+### DeepSeek Harness：Dosi 页面
+
+在网页界面打开右侧边栏，选 **Dosi**，可以看到当前项目的数据连接、模型里的错误，以及每个指标和数据集的定义和来源。
+项目里有决策时，页面会画出决策树，还可以换参数试算；有本体时，会列出业务概念和它们之间的关系。模型改动后，页面会自动更新。
+
+![DeepSeek Harness 里的 Dosi 页面：数据连接、模型，以及一个指标的定义和来源](dsh/intro.zh.webp)
+
+### Codex：只读工具
+
+dosi 的 MCP 工具都标记为只读，Codex 调用时不必逐次确认，在 `codex exec` 里也一样。用 `/mcp` 可以看到这些工具。
+
 ## 使用你自己的数据
 
-在你的项目目录中启动 Claude Code，直接问数据问题即可。插件的行为与教程相同，只有第 1 步不同：
+在你的项目目录中启动智能体，直接问数据问题即可。插件的行为与教程相同，只有第 1 步不同：
 
 | 目录中有什么 | 第 1 步会做什么 |
 |---|---|
@@ -192,7 +234,7 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 | `.duckdb` / `.sqlite` 文件 | 直接连接，与教程相同 |
 | 都没有 | 询问数据在哪里（你已经说过的不再问），然后写出连接配置 |
 
-Claude 不会向你要密码。需要口令时，它在配置里写一个 `${NAME}` 占位符，请你自己填：
+智能体不会向你要密码。需要口令时，它在配置里写一个 `${NAME}` 占位符，请你自己填：
 直接在 `dosi-connections.yaml` 里换成口令（这个文件不进 git，写明文没问题），或者把 `NAME=...`
 写进 `~/.config/dosi/secrets.env`。下一次调用就会生效，不用重启。
 暂不支持浏览器 SSO 登录（`authenticator: externalbrowser`），请改用密钥对认证或口令。
@@ -212,7 +254,7 @@ Claude 不会向你要密码。需要口令时，它在配置里写一个 `${NAM
 | [`skills/datus-monitor`](skills/datus-monitor/SKILL.md) | 管理 Studio 监控，查看观测值，确认告警 |
 | [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | 查找已发布的 Subagent 和 Decision，连续追问或执行决策求值 |
 | `bin/datus-studio` | 配置并检查 Studio 连接，调用客户端管理 OAuth 授权 |
-| `skills/dosi-connect` | 连接数仓或本地文件。用 `dosi migrate conf` 转换 dbt / Cube 配置。密钥不会进入对话 |
+| `skills/dosi-connect` | 连接数仓或本地文件。用 `dosi migrate conf` 转换 dbt / Cube 配置。口令由你自己在对话之外填写 |
 | `skills/dosi-model` | 生成和编辑 `dosi/model.yaml`（Apache Ossie） |
 | `skills/dosi-query` | 用指标（`query`）、明细记录（`select`）和变化归因（`attribute-metrics`、`attribute-dimensions`）回答问题 |
 | `skills/dosi-view` | 在对话中和本地 HTML 页面里展示指标血缘与 ontology 图 |
@@ -224,7 +266,7 @@ Claude 不会向你要密码。需要口令时，它在配置里写一个 `${NAM
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
 | `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
 | `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
-| `.codex-plugin/`、`dsh/` | 让 Codex 和 DeepSeek Harness 使用同样的 skill 和钩子。`dsh/` 还在 DeepSeek Harness 网页界面的右侧边栏加了 **Dosi** 页面：连接、模型错误、指标、血缘、业务概念，以及可以换参数试算的决策树 |
+| `.claude-plugin/`、`.codex-plugin/`、`dsh/` | 各个智能体加载的部分：Claude Code 和 Codex 的插件清单，以及带 **Dosi** 页面的 DeepSeek Harness 插件。三者共用上面的 skill 和校验 |
 
 ### 在项目中生成的文件
 
@@ -240,11 +282,21 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 
 | 现象 | 解决办法 |
 |---|---|
-| `Plugin "dosi" not found in any marketplace` | Claude Code 版本低于 2.1.275。请使用上面的两行安装方式 |
-| `dosi_installing` | 首次二进制下载仍在进行。稍等几秒，Claude 会自动重试 |
+| Claude Code：`Plugin "dosi" not found in any marketplace` | Claude Code 版本低于 2.1.275。请使用上面的两行安装方式 |
+| `dosi_installing` | 首次二进制下载仍在进行。稍等几秒，智能体会自动重试 |
+| Codex：`network_blocked` | 会话没有放开网络。放开后再问一次 |
+| Codex：`/mcp` 里没有 `dosi` | 会话启动时首次下载还没完成。开启新会话 |
+| DeepSeek Harness：**添加插件**失败 | 它运行时的 `PATH` 上没有 `pnpm`。装好后重试 |
+| DeepSeek Harness：右侧边栏没有 **Dosi** | 插件版本太旧。重新运行 `add` 命令，然后重启 |
 | 受限网络下出现 `install_failed` | 设置 `DOSI_SOURCE=oss`（阿里云镜像）或 `DOSI_SOURCE=cloudflare`，然后开启新会话 |
 
-卸载请运行 `/plugin uninstall dosi@dosi-plugins`，下载的二进制也会一并删除。
+### 更新和卸载
+
+| 智能体 | 更新插件 | 卸载 |
+|---|---|---|
+| Claude Code | 先运行 `claude plugin marketplace update dosi-plugins`，再运行 `claude plugin update dosi@dosi-plugins` | `/plugin uninstall dosi@dosi-plugins`，下载的二进制也会一并删除 |
+| Codex | 先运行 `codex plugin marketplace upgrade dosi-plugins`，再运行 `codex plugin add dosi@dosi-plugins` | `codex plugin remove dosi@dosi-plugins` |
+| DeepSeek Harness | 重新运行 `add` 命令，然后重启 | `npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi` |
 
 ## 隐私
 
