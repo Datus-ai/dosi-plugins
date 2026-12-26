@@ -405,7 +405,7 @@ try {
   })
   await check('the plugin introduces itself in the language of the UI', async () => {
     for (const [locale, title, plugins, heading] of [
-      ['en-US', 'Dosi: ask your data', 'Plugins', 'Quickstart'], ['zh-CN', 'Dosi 数据问答', '插件', '快速上手'],
+      ['en-US', 'Dosi: data semantic layer', 'Plugins', 'Quickstart'], ['zh-CN', 'Dosi 数据语义层', '插件', '快速上手'],
     ]) {
       const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale })
       const tab = await context.newPage()

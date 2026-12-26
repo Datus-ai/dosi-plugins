@@ -1,7 +1,8 @@
-在对话里直接问数据，得到可以核对的数字。[Dosi](https://dosi.datus.ai/zh/) 是一个基于 [Apache Ossie](https://dosi.datus.ai/zh/concepts/what-is-osi/) 的本地语义层：“销售额”怎么算只需定义一次，写在项目的模型文件里，之后每次回答都按这个定义计算。模型由 Agent 和你一起建，不用写 YAML，也不用写 SQL。
+[Dosi](https://dosi.datus.ai/zh/) 是一个基于 [Apache Ossie](https://dosi.datus.ai/zh/concepts/what-is-osi/) 的本地数据语义层，用来构建可复用的指标、语义模型、本体和数据决策。“销售额”怎么算只需定义一次，写在项目的模型文件里，之后每次回答都按这个定义计算。模型由 Agent 和你一起建，不用写 YAML，也不用写 SQL。
 
 - **连接**数仓（Snowflake、BigQuery、Databricks、Postgres、MySQL、ClickHouse、StarRocks [等](https://dosi.datus.ai/zh/connectors/)），或者本地的 DuckDB、SQLite 文件
 - **建模**：定义数据集、关联和指标
+- **本体**：需要时，描述业务概念和它们之间的关系
 - **提问**：查汇总、趋势、排名，也能查明细记录
 - **解释**：一个数字是怎么算出来的，为什么变了
 - **决策**：按规则给每家门店、每个客户或每笔订单一个结论，告诉你该怎么处理
@@ -62,7 +63,7 @@ Agent 查看表结构，写出 `dosi/model.yaml`，再把指标和直接从表�
 | DuckDB 或 SQLite 文件 | 直接连接 |
 | 都没有 | Agent 问你数据在哪里 |
 
-密码不进入对话：Agent 只留一个占位符，由你自己在本地文件或环境变量里填写。
+不需要在对话里输入密码：Agent 只留一个占位符，由你自己在本地文件或环境变量里填写。
 
 ## 决策
 

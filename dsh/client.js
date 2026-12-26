@@ -18,7 +18,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
   const PAGE_ROWS = 100
 
   const en = {
-    guide: 'Metrics, decisions, model errors and connections of this project',
+    guide: 'Build reusable metrics, semantic models, ontologies and data decisions',
     loading: 'Reading the project…',
     failed: 'The project could not be read: {reason}',
     refresh: 'Refresh',
@@ -111,7 +111,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     decidedBy: 'Decisions about it',
   }
   const zh = {
-    guide: '查看这个项目的指标、决策、模型错误和数据连接',
+    guide: '构建可复用的指标、语义模型、本体和数据决策',
     loading: '正在读取项目…',
     failed: '没能读取项目：{reason}',
     refresh: '刷新',

@@ -1,7 +1,7 @@
 {
   "meta": {
-    "title": "Dosi 数据问答",
-    "description": "用日常的话问数据。Dosi 连接你的数仓或本地文件，按你定义好的指标计算答案，SQL 和数据来源都可以核对。",
+    "title": "Dosi 数据语义层",
+    "description": "在数仓或本地文件上构建可复用的指标、语义模型、本体和数据决策。定义以 Apache Ossie 文件的形式保存在项目里，每次回答都按定义计算。",
     "detail": "dsh/intro.zh.md"
   }
 }
