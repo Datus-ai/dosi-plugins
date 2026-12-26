@@ -72,7 +72,7 @@ def registration(client, endpoint):
 def discover(origin):
     # Use the same CA trust as file transfers. No cookies, OAuth tokens or redirects.
     with closing(transfer.https_connection(origin, timeout=10)) as conn:
-        conn.request("GET", "/mcp")
+        conn.request("GET", "/mcp", headers=transfer.AGENT)
         response = conn.getresponse()
         metadata = origin + "/.well-known/oauth-protected-resource/mcp"
         challenge = response.getheader("WWW-Authenticate", "")
@@ -88,7 +88,7 @@ def discover(origin):
     }
     for path, fields in expected.items():
         with closing(transfer.https_connection(origin, timeout=10)) as conn:
-            conn.request("GET", path, headers={"Accept": "application/json"})
+            conn.request("GET", path, headers={"Accept": "application/json", **transfer.AGENT})
             response = conn.getresponse()
             if response.status != 200:
                 raise SetupError(f"Discovery returned HTTP {response.status} at {path}. Check the proxy.")
@@ -99,6 +99,7 @@ def discover(origin):
             if not isinstance(data, dict) or any(data.get(k) != v for k, v in fields.items()):
                 raise SetupError(f"Studio address mismatch at {path}. Check SITE_ORIGIN and routing.")
     print("TLS and OAuth discovery verified.")
+    return data  # the authorization server's metadata
 
 
 def run(client, action, url):

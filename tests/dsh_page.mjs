@@ -7,12 +7,13 @@
 //   SHOTS           optional: a folder for screenshots
 import assert from 'node:assert/strict'
 import { spawn, spawnSync } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
 
 import { lab } from './dsh_lab.mjs'
+import { fakeStudio } from './fake_studio.mjs'
 
 const { PLAYWRIGHT_DIR, CHROME, SHOTS } = process.env
 assert.ok(PLAYWRIGHT_DIR && CHROME, 'set PLAYWRIGHT_DIR and CHROME')
@@ -147,24 +148,40 @@ writeFileSync(join(project, 'dosi-connections.yaml'), `datasources:
     password: \${WAREHOUSE_PASSWORD}
 `)
 
+const studio = await fakeStudio(dir)
+Object.assign(env, { NODE_EXTRA_CA_CERTS: studio.cert, SSL_CERT_FILE: studio.cert })
+
 const port = await new Promise(done => {
   const server = createServer().listen(0, '127.0.0.1', () => {
     const { port } = server.address()
     server.close(() => done(port))
   })
 })
-const web = spawn(node, [bin, '--profile', 'web', '--no-open', '--port', String(port)], { cwd: project, env, detached: true })
-let output = ''
-web.stdout.on('data', text => { output += text })
-web.stderr.on('data', text => { output += text })
+let web
+/** Start DSH; the address it prints, which signs a browser in. */
+async function start() {
+  web = spawn(node, [bin, '--profile', 'web', '--no-open', '--port', String(port)], { cwd: project, env, detached: true })
+  let output = ''
+  web.stdout.on('data', text => { output += text })
+  web.stderr.on('data', text => { output += text })
+  for (let i = 0; i < 90 && !/http:\S+/.test(output) && web.exitCode === null; i++) await new Promise(done => setTimeout(done, 1000))
+  const address = output.match(/http:\S+/)?.[0]
+  assert.ok(address, output)
+  return address
+}
+async function stop() {
+  if (!web || web.exitCode !== null) return
+  const closed = new Promise(done => web.on('close', done))
+  process.kill(-web.pid, 'SIGTERM')
+  await Promise.race([closed, new Promise(done => setTimeout(done, 5000))])
+  try { process.kill(-web.pid, 'SIGKILL') } catch { /* it ended */ }
+}
 let browser
 try {
-  for (let i = 0; i < 90 && !/http:\S+/.test(output) && web.exitCode === null; i++) await new Promise(done => setTimeout(done, 1000))
-  const url = output.match(/http:\S+/)?.[0]
-  assert.ok(url, output)
+  let url = await start()
 
   browser = await chromium.launch({ executablePath: CHROME })
-  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US' })).newPage()
+  const page = await (await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'en-US', ignoreHTTPSErrors: true })).newPage()
   page.setDefaultTimeout(20_000)
   const problems = []
   page.on('pageerror', error => problems.push(error.message))
@@ -397,6 +414,133 @@ try {
     assert.equal(await page.evaluate(async () => (await fetch('/api/dosi.try', { method: 'POST', body: '{}' })).status), 415)
     problems.length = problems.findLastIndex(text => !/415|400/.test(text)) + 1
   })
+  const account = dosi.locator('.dosi-studio')
+  const setting = join(env.HOME, '.config/dosi/datus_host')
+  const press = name => account.getByRole('button', { name, exact: true }).click()
+  const phase = name => dosi.locator(`[data-dosi-studio=${name}]`).waitFor()
+  const setAddress = async address => {
+    await press('Change address')
+    await account.getByRole('textbox', { name: 'Studio address' }).fill(address)
+    await press('Save')
+  }
+  // Refusals are expected here, and the browser logs each.
+  const refusals = async work => { await work(); problems.length = problems.findLastIndex(text => !/400/.test(text)) + 1 }
+  await check('Studio: the official site, nobody signed in, and nothing registered for it', async () => {
+    await account.getByText('studio.datus.ai', { exact: true }).waitFor()
+    assert.ok(!existsSync(setting))
+  })
+  await check('Studio: an address is saved only once a Studio has answered there', () => refusals(async () => {
+    await setAddress('http://localhost')
+    await account.getByText('not a Studio address').waitFor()
+    await account.getByRole('textbox').fill(`https://127.0.0.1:${port}`)
+    await press('Save')
+    await account.getByText('cannot be reached').waitFor()
+    assert.ok(!existsSync(setting))
+    await account.getByRole('textbox').fill(`${studio.origin}/mcp`)
+    await shot('studio-address')
+    await press('Save')
+    await account.getByText(new URL(studio.origin).host, { exact: true }).waitFor()
+    assert.equal(readFileSync(setting, 'utf8'), studio.origin)
+    assert.equal(statSync(setting).mode & 0o777, 0o600)
+  }))
+  const signsIn = existsSync(join(resolve(process.env.DSH_DIR), 'node_modules/@deepseek-ai/dsh-mcp-account'))
+  if (!signsIn) {
+    await check('Studio: this DSH cannot sign in, and the page says so', () => account.getByText('needs DeepSeek Harness 0.3').waitFor())
+  } else {
+    await check('Studio: one that registers no clients says so', () => refusals(async () => {
+      studio.registers = false
+      await press('Sign in')
+      await account.getByText('does not accept sign-ins from DeepSeek Harness yet').waitFor()
+      studio.registers = true
+    }))
+    await check('Studio: a sign-in can be cancelled', async () => {
+      studio.answer = 'wait'
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), press('Sign in')])
+      await tab.getByText('Allow?').waitFor()
+      await account.getByRole('link', { name: 'Open the sign-in page' }).waitFor()
+      await shot('studio-signing-in')
+      await tab.close()
+      await press('Cancel')
+      await phase('signed_out')
+    })
+    /** Press a button that opens the sign-in page, and wait for DSH's own page at the end of it. */
+    const through = async (button, answer) => {
+      studio.answer = answer
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), press(button)])
+      await tab.getByText(/Authorization (received|was not completed)/).waitFor()
+      await tab.close()
+    }
+    await check('Studio: signing in shows who it is', async () => {
+      await through('Sign in', 'approve')
+      await account.getByText('Lin Xiao').waitFor()
+      await account.getByText('lin@example.com').waitFor()
+      await shot('studio-signed-in')
+    })
+    await check('Studio: refusing another account keeps the one there is', async () => {
+      studio.user = 'sam'
+      await through('Switch account', 'deny')
+      await phase('signed_in')
+      await account.getByText('Lin Xiao').waitFor()
+    })
+    await check('Studio: another account', async () => {
+      await through('Switch account', 'approve')
+      await account.getByText('Sam Reed').waitFor()
+      assert.equal(await account.getByText('Lin Xiao').count(), 0)
+    })
+    await check('Studio: no token reaches the browser', async () => {
+      const text = await page.evaluate(async () => (await fetch('/api/dosi.studio')).text())
+      assert.match(text, /Sam Reed/)
+      for (const token of studio.tokens.keys()) assert.ok(!text.includes(token))
+    })
+    await check('Studio: signing out, and nothing is asked of it any more', async () => {
+      await press('Sign out')
+      await phase('signed_out')
+      await account.getByText('Not signed in').waitFor()
+      assert.equal(await account.getByText('Sam Reed').count(), 0)
+      await shot('studio-signed-out')
+    })
+    await check('Studio: another address signs out', async () => {
+      await through('Sign in', 'approve')
+      await account.getByText('Sam Reed').waitFor()
+      mkdirSync(join(dir, 'other'))
+      const other = await fakeStudio(join(dir, 'other'))
+      // Same certificate name, another key: not trusted here.
+      await refusals(async () => {
+        await setAddress(other.origin)
+        await account.getByText('is not trusted on this computer').waitFor()
+        await press('Cancel')
+      })
+      other.close()
+      await account.getByText('Sam Reed').waitFor()
+      // The setting changed by `datus-studio setup`, say: the grant is not for that address.
+      writeFileSync(setting, 'https://studio.example.com')
+      await phase('expired')
+      await setAddress(studio.origin)
+      await phase('signed_out')
+    })
+  }
+  if (signsIn) {
+    await check('Studio: still signed in after a restart', async () => {
+      studio.answer = 'approve'
+      const [tab] = await Promise.all([page.context().waitForEvent('page'), press('Sign in')])
+      await tab.getByText('Authorization received').waitFor()
+      await tab.close()
+      await account.getByText('Sam Reed').waitFor()
+      await stop()
+      url = await start()
+      await open(shop)
+      await account.getByText('Sam Reed').waitFor()
+      await press('Sign out')
+      await phase('signed_out')
+      problems.length = 0
+    })
+  }
+  await check('Studio: a change needs a sign-in to DSH and JSON', async () => {
+    const response = await fetch(new URL('/api/dosi.studio', url), { method: 'POST', body: '{}' })
+    assert.ok([401, 403].includes(response.status), String(response.status))
+    assert.equal(await page.evaluate(async () => (await fetch('/api/dosi.studio', { method: 'POST', body: '{}' })).status), 415)
+    problems.length = problems.findLastIndex(text => !/415/.test(text)) + 1
+  })
   await check('an empty project says what to do', async () => {
     await open(join(dir, 'empty'))
     await seen('No connection yet')
@@ -440,11 +584,7 @@ try {
   })
 } finally {
   await browser?.close()
-  if (web.exitCode === null) {
-    const closed = new Promise(done => web.on('close', done))
-    process.kill(-web.pid, 'SIGTERM')
-    await Promise.race([closed, new Promise(done => setTimeout(done, 5000))])
-    try { process.kill(-web.pid, 'SIGKILL') } catch { /* it ended */ }
-  }
+  studio.close()
+  await stop()
   finish()
 }

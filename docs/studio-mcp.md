@@ -50,6 +50,28 @@ session. Ask the agent to run `get_current_user` and verify the account,
 the exact `server` URL (including `/mcp`) and granted scopes. Check for
 project-level overrides before using Studio in a repository.
 
+## DeepSeek Harness
+
+DeepSeek Harness 0.3 or later needs no command. Open the **Dosi** page in the
+right sidebar and use its **Datus Studio** section:
+
+- **Change address** — any HTTPS origin, or its `/mcp` URL. It is saved in
+  `~/.config/dosi/datus_host` once a Studio has answered there, so it also
+  replaces the transfer address of Codex and Claude Code on this computer.
+  Their own MCP registrations stay as they are.
+- **Sign in** — opens Studio's consent page. Use a browser on the computer that
+  runs DeepSeek Harness. The page then shows the account's name and email, and
+  sessions get the Studio tools as `mcp__datus__*`.
+- **Switch account** — asks again and keeps the current account until the new
+  one is approved. Studio takes the account your browser is signed in with, so
+  sign out in Studio first to use another.
+- **Sign out** — deletes the grant from this computer. To revoke it in Studio
+  too, open `/oauth-connections` there.
+
+The Studio must publish a `registration_endpoint` in
+`/.well-known/oauth-authorization-server`. An older one takes an address but no
+sign-in, and the page says so.
+
 ## Try it
 
 | Ask your agent | OAuth scopes in addition to `context.read` |

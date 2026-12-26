@@ -44,6 +44,22 @@ bin/datus-studio doctor --client codex
 刷新客户端的工具列表或开启新会话，让智能体调用 `get_current_user` 核实账号、完整的
 `server` 地址（含 `/mcp`）及实际授权范围。进入项目后也要检查项目级配置是否覆盖了用户配置。
 
+## DeepSeek Harness
+
+DeepSeek Harness 0.3 及以上版本不用运行命令。打开右侧边栏的 **Dosi** 页面，在 **Datus Studio** 一栏操作：
+
+- **修改地址**：填 HTTPS 站点地址，或它的 `/mcp` 地址。确认对方是 Studio 后，才会写入
+  `~/.config/dosi/datus_host`。这台电脑上的 Codex 和 Claude Code 传输模型时也用这个地址，
+  它们各自的 MCP 注册不会改变。
+- **登录**：打开 Studio 的授权页。请使用运行 DeepSeek Harness 的那台电脑上的浏览器。
+  登录后页面显示账号的名字和邮箱，会话里可以使用 `mcp__datus__*` 工具。
+- **切换用户**：重新授权，新账号获准之前保留当前账号。Studio 使用浏览器里已登录的账号，
+  要换成别的账号，先在 Studio 里退出。
+- **退出登录**：删除这台电脑上的授权。如果还要在 Studio 里撤销，打开站点的 `/oauth-connections`。
+
+Studio 的 `/.well-known/oauth-authorization-server` 里需要有 `registration_endpoint`。
+旧版本可以设置地址，但不能登录，页面会提示。
+
 ## 使用示例
 
 | 你可以这样问 | 除 `context.read` 外需要的权限 |

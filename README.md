@@ -82,7 +82,8 @@ The agent installs dosi and the skills in the way that agent supports.
 
 ## Connect Datus Studio (optional)
 
-Local Dosi works without a Studio account. Codex and Claude Code can also
+Local Dosi works without a Studio account. In DeepSeek Harness, sign in on the
+[Dosi page](#deepseek-harness-the-dosi-page). Codex and Claude Code can also
 connect to a remote Studio HTTP MCP server. Choose one prompt.
 
 **Official site** (requires a Studio site with MCP enabled)
@@ -250,7 +251,9 @@ In the web UI, open the right sidebar and choose **Dosi**. It shows the current
 project's connections, errors in the model, and every metric and dataset with its
 definition and where it comes from. With decisions, it draws each one as a tree
 and lets you try other parameter values; with an ontology, it lists the business
-concepts and their links. It updates when the model changes.
+concepts and their links. It updates when the model changes. Its **Datus Studio**
+section sets the [Studio address](docs/studio-mcp.md#deepseek-harness), shows who is
+signed in, and signs in, out or with another account.
 
 ![The Dosi page in DeepSeek Harness: connections, the model, and the definition and lineage of a metric](dsh/intro.webp)
 

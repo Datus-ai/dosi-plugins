@@ -20,6 +20,8 @@ from urllib.parse import urlsplit
 MAX = 5242880
 PUBLIC = "https://studio.datus.ai"
 CONFIG = Path.home() / ".config/dosi/datus_host"
+# The official site's firewall answers 403 to a request without one.
+AGENT = {"User-Agent": "dosi-plugins"}
 
 
 def check(ok, code):
@@ -226,7 +228,7 @@ def request(args, direction, data=None):
     try:
         conn = connection(args, timeout=45)
         conn.request("PUT" if data else "POST", f"/transfers/{token}/{direction}", data,
-                     {"X-Datus-Transfer-Proof": record["verifier"], "Content-Type": "application/octet-stream"})
+                     {"X-Datus-Transfer-Proof": record["verifier"], "Content-Type": "application/octet-stream", **AGENT})
         res = conn.getresponse()
         if res.status != 200:
             check(not 300 <= res.status < 400, "REDIRECT_DENIED")

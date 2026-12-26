@@ -7,8 +7,10 @@
 //     YAML/JSON file under dosi/ (tools/post-execute; write, edit,
 //     str_replace_editor, apply_patch or bash; run_code's sub-calls come
 //     through here one by one).
-//   * the Dosi page in the web UI's right sidebar (client.js, page.mjs).
-// No MCP server: DSH starts one per process with one fixed cwd, while
+//   * the Dosi page in the web UI's right sidebar (client.js, page.mjs);
+//   * the Datus Studio MCP server, once the user signs in on that page
+//     (studio.mjs).
+// No dosi MCP server: DSH starts one per process with one fixed cwd, while
 // dosi-server serves one project's model. The skills fall back to the CLI,
 // which runs in each session's own workspace.
 import { spawn } from 'node:child_process'
@@ -19,6 +21,7 @@ import { fileURLToPath } from 'node:url'
 
 import { servePage } from './page.mjs'
 import { run } from './run.mjs'
+import { serveStudio, Studio } from './studio.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
 
@@ -112,6 +115,10 @@ export function apply(ctx) {
 
   // Only profiles with a web UI have a connection to serve the page through.
   ctx.inject(['connection'], servePage)
+
+  const studio = new Studio()
+  ctx.inject(['mcpManager', 'credentials', 'tools'], scope => studio.attach(scope))
+  ctx.inject(['connection'], scope => serveStudio(scope, studio))
 
   const cwdOf = async exec => (exec.agent ? await ctx.workingDirectory.ensure(exec.agent) : process.cwd())
 
