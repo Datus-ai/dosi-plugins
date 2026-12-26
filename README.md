@@ -143,18 +143,17 @@ you. Then try another entity question:
 
 > Which customers order the most?
 
-### 6. Build an ontology when it is offered, about 1.5 min
+### 6. Build an ontology, about 1.5 min
 
-After a few entity questions (counted by your questions, not by the queries
-behind them), the plugin offers an ontology **once**, at the end of an
-answer: your questions involve several business entities; a few minutes
-spent on an ontology lets you ask by business concept. Build it now?
+An ontology names the business entities behind the data and how they relate,
+so that you can ask by business concept. Say:
 
-Answer "build it now". The assistant writes `dosi/ontology.yaml` and
-`dosi/mapping.yaml` in the conversation with the concepts Customer, Order
-and Product and their links, validates them, and asks only if something is
-genuinely ambiguous. If you answer "later", it asks again only after 10
-more questions.
+> Build an ontology over this model.
+
+The assistant writes `dosi/ontology.yaml` and `dosi/mapping.yaml` in the
+conversation with the concepts Customer, Order and Product and their links,
+validates them, and asks only if something is genuinely ambiguous. After a few
+questions across entities it may also suggest one itself.
 
 ### 7. Ask by business concept, about 20 s
 
@@ -205,8 +204,8 @@ what Claude reads, and every step above works the same without it.
   table. In Claude Code Desktop it also draws the full graph with the
   selected path highlighted. Press `h` to write the HTML page as well.
 - **A band above the prompt**, only when there is something to act on:
-  the model has validation issues, the ontology offer is pending (with
-  buttons to answer it), or there is data in the folder but no connection yet.
+  the model has validation issues, or there is data in the folder but no
+  connection yet.
 - **Result rows**: a `dosi … --format json` result shows as a table, with
   the source and row count underneath and the SQL one click away. A failed
   command shows as the error, its cause and what to try next.
@@ -224,12 +223,20 @@ step 1:
 | `.duckdb` / `.sqlite` files | Connects directly, as in the tutorial |
 | nothing | Asks where your data lives (only what you have not said already), then writes the connection |
 
-Claude never sees your passwords. For a password it writes a `${NAME}`
+Claude never asks for your passwords. For a password it writes a `${NAME}`
 placeholder and asks you to fill it in yourself: replace it in
 `dosi-connections.yaml` (git-ignored; a plain password there is fine), or put
 `NAME=...` in `~/.config/dosi/secrets.env`. The next call picks it up, no
 restart. Browser-SSO logins (`authenticator: externalbrowser`) are not
 supported yet; use key-pair auth or a password instead.
+
+The skills tell the agent never to open the files that hold connections and
+passwords: dosi reads them. That is an instruction, not a lock. To have Claude
+Code refuse to read them, add rules to `~/.claude/settings.json`:
+
+```json
+{"permissions": {"deny": ["Read(**/dosi-connections.yaml)", "Read(~/.config/dosi/secrets.env)", "Read(**/.env)"]}}
+```
 
 ## What's inside
 
@@ -247,7 +254,7 @@ supported yet; use key-pair auth or a password instead.
 | `skills/dosi-decision` | Writes decisions over the metrics, compares their versions, puts them into production and reviews how they turned out |
 | `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask. If the release changes the model file format, it checks your files first, backs them up and shows what changed |
 | `agents/dosi-modeler`, `agents/dosi-ontologist` | Run modeling or ontology building in the background, when you ask for that |
-| `hooks/` | Installs the newest dosi release, validates every model edit, blocks reads of connection configs, and decides which feature to suggest next. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
+| `hooks/` | Installs the newest dosi release, tells the agent where the project stands, validates every model edit, and lets dosi's own commands through without a prompt (Claude Code). They do nothing in projects without dosi. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
 | `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and says whether it could decide, or what is missing |
 | `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
@@ -270,7 +277,6 @@ dosi-connections.yaml    # generated connections; may hold secrets, so it is add
 | `Plugin "dosi" not found in any marketplace` | Your Claude Code is older than 2.1.275. Use the two-line install above |
 | `dosi_installing` | The first binary download is still running. Wait a few seconds; Claude retries on its own |
 | `install_failed` behind a restricted network | Set `DOSI_SOURCE=oss` (Aliyun mirror), or `DOSI_SOURCE=cloudflare`, then start a new session |
-| You want the feature suggestions to start over | `dosi-progress status` shows the state. Delete the project's file under `~/.claude/plugins/data/<plugin>/progress/` |
 
 To uninstall, run `/plugin uninstall dosi@dosi-plugins`. That also removes
 the downloaded binary.

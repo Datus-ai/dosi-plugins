@@ -2,10 +2,10 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { lineageTree } from '../hooks/lineage'
-import { extractJson, parseAsk, parseConnections, parseGraph } from '../hooks/parse'
+import { extractJson, parseConnections, parseGraph } from '../hooks/parse'
 
 // A project beneath the mod, answered from memory: the files it stats and
-// reads, and what bin/dosi and bin/dosi-progress print for each call.
+// reads, and what bin/dosi prints for each call.
 
 const ROOT = '/work/shop'
 
@@ -59,7 +59,7 @@ const QUERY = {
   ],
 }
 
-type World = { stage?: string; peek?: string; issues?: unknown[]; hasModel?: boolean; connections?: string; status: string[]; prompts: string[] }
+type World = { issues?: unknown[]; hasModel?: boolean; connections?: string; status: string[]; prompts: string[] }
 
 function project(on: On, world: World) {
   const files: Record<string, number> = {
@@ -101,11 +101,6 @@ function project(on: On, world: World) {
         isStderrTruncated: false,
       },
     })
-    if (argv.includes('dosi-progress')) {
-      if (argv.endsWith(' stage')) return ok(world.stage ?? 'S2')
-      if (argv.endsWith(' peek')) return ok(world.peek ?? '')
-      return ok('')
-    }
     if (argv.endsWith('list datasets')) return ok([{ name: 'orders' }, { name: 'customers' }])
     if (argv.endsWith('list metrics')) return ok(METRICS)
     if (argv.endsWith('list dimensions')) return ok([{ name: 'customers.region' }])
@@ -154,12 +149,6 @@ describe('parsers', () => {
     const text = 'Exit code 1\nwarning: datasource "x" did not parse\n{\n  "code": "unknown_metric",\n  "message": "unknown metric"\n}\n'
     expect(extractJson(text)).toEqual({ code: 'unknown_metric', message: 'unknown metric' })
     expect(extractJson('not json at all')).toBe(undefined)
-  })
-
-  test('the ASK line of dosi-progress peek', async () => {
-    const peek = 'ASK: Build an ontology now? | Build it now | Later | Never ask again\n(answer with: dosi-progress answer h_ontology yes|later|never)'
-    expect(parseAsk(peek)).toEqual({ id: 'h_ontology', text: 'Build an ontology now?', options: ['Build it now', 'Later', 'Never ask again'] })
-    expect(parseAsk('HINT: something')).toBe(null)
   })
 
   test('lineage tree: a derived metric walks back to its tables, joins left out', async () => {
@@ -251,18 +240,6 @@ describe('band', () => {
     await ui.unmount()
   })
 
-  test('an ASK from the progress engine gets buttons', async ($, on) => {
-    const world = newWorld({
-      peek: 'ASK: Build an ontology now? | Build it now | Later | Never ask again\n(answer with: dosi-progress answer h_ontology yes|later|never)',
-    })
-    project(on, world)
-    await dosiCommand($ as never, '')
-    const ui = await $.ui.mount({ plugin: 'dosi', surface: 'terminal', component: 'AbovePrompt', props: BAND_PROPS })
-    expect((await ui.findAll({ type: 'Button' })).map(b => b.props.label)).toEqual(['Build it now', 'Later', 'Never ask again'])
-    await ui.press({ key: 'ask-0' })
-    expect(world.prompts.at(-1)).toContain('Build it now')
-    await ui.unmount()
-  })
 })
 
 describe('result rows', () => {

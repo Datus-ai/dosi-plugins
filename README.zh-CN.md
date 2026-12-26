@@ -130,14 +130,14 @@ Claude 读取 schema，写出 `dosi/model.yaml`（Apache Ossie）并完成校验
 
 > 哪些客户下单次数最多？
 
-### 6. 在插件建议时构建 ontology，约 1.5 分钟
+### 6. 构建 ontology，约 1.5 分钟
 
-问过几个实体类问题后（按你提问的轮数算，不按查询次数），插件会在一次回答结束时提议构建
-ontology，**只提一次**：你的问题涉及好几类业务对象，花几分钟建一个 ontology，之后就能直接按业务概念提问。现在建吗？
+ontology 写明数据背后有哪些业务对象、它们之间是什么关系，之后就能直接按业务概念提问。在对话里说：
 
-回答"现在建"。助手在对话里写出 `dosi/ontology.yaml` 和 `dosi/mapping.yaml`，包含
-Customer、Order、Product 三个概念及其关联，完成校验，只有在确实存在歧义时才会提问。
-如果回答"以后再说"，要再过 10 个问题才会再次提议。
+> 给这个模型构建一个 ontology。
+
+助手在对话里写出 `dosi/ontology.yaml` 和 `dosi/mapping.yaml`，包含 Customer、Order、Product 三个概念及其关联，
+完成校验，只有在确实存在歧义时才会提问。问过几个涉及多类对象的问题后，它也可能主动建议一次。
 
 ### 7. 按业务概念提问，约 20 秒
 
@@ -177,8 +177,7 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 - **`/dosi lineage [指标]`**：打开血缘面板。在终端里以树的形式展示一个指标由什么算出，
   或一张表被哪些指标依赖；在 Claude Code Desktop 中还会绘制完整的血缘图，并高亮所选路径。
   按 `h` 可同时生成 HTML 页面。
-- **输入框上方的提示条**，只在有事可做时出现：模型校验有问题、ontology 建议待回答（带按钮直接回答），
-  或目录里有数据但还没有连接。
+- **输入框上方的提示条**，只在有事可做时出现：模型校验有问题，或目录里有数据但还没有连接。
 - **结果展示**：`dosi … --format json` 的结果显示为表格，下方注明数据来源和行数，
   SQL 点一下即可展开。命令出错时显示错误、原因和下一步建议。
 
@@ -193,10 +192,17 @@ Customer、Order、Product 三个概念及其关联，完成校验，只有在�
 | `.duckdb` / `.sqlite` 文件 | 直接连接，与教程相同 |
 | 都没有 | 询问数据在哪里（你已经说过的不再问），然后写出连接配置 |
 
-Claude 永远看不到你的密码。需要口令时，它在配置里写一个 `${NAME}` 占位符，请你自己填：
+Claude 不会向你要密码。需要口令时，它在配置里写一个 `${NAME}` 占位符，请你自己填：
 直接在 `dosi-connections.yaml` 里换成口令（这个文件不进 git，写明文没问题），或者把 `NAME=...`
 写进 `~/.config/dosi/secrets.env`。下一次调用就会生效，不用重启。
 暂不支持浏览器 SSO 登录（`authenticator: externalbrowser`），请改用密钥对认证或口令。
+
+各个 skill 都要求 Agent 不打开存放连接和口令的文件，这些文件由 dosi 读取。这只是要求，不是强制拦截。
+想让 Claude Code 拒绝读取，在 `~/.claude/settings.json` 里加上规则：
+
+```json
+{"permissions": {"deny": ["Read(**/dosi-connections.yaml)", "Read(~/.config/dosi/secrets.env)", "Read(**/.env)"]}}
+```
 
 ## 插件组成
 
@@ -214,7 +220,7 @@ Claude 永远看不到你的密码。需要口令时，它在配置里写一个 
 | `skills/dosi-decision` | 在指标上编写决策、对比各版本、上线执行，并复盘后来的效果 |
 | `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本。新版本如果改了模型文件格式，会先检查文件、做好备份，再告诉你改了什么 |
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
-| `hooks/` | 安装最新版 dosi、校验每次模型修改、阻止读取连接配置，并决定下一步建议哪个功能。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
+| `hooks/` | 安装最新版 dosi，告诉 Agent 项目当前的状态，校验每次模型修改，并让 dosi 自己的命令不弹确认（Claude Code）。在没有用到 dosi 的项目里什么也不做。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
 | `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
 | `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
@@ -237,7 +243,6 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 | `Plugin "dosi" not found in any marketplace` | Claude Code 版本低于 2.1.275。请使用上面的两行安装方式 |
 | `dosi_installing` | 首次二进制下载仍在进行。稍等几秒，Claude 会自动重试 |
 | 受限网络下出现 `install_failed` | 设置 `DOSI_SOURCE=oss`（阿里云镜像）或 `DOSI_SOURCE=cloudflare`，然后开启新会话 |
-| 想让功能建议从头开始 | `dosi-progress status` 可查看状态。删除 `~/.claude/plugins/data/<plugin>/progress/` 下对应项目的文件 |
 
 卸载请运行 `/plugin uninstall dosi@dosi-plugins`，下载的二进制也会一并删除。
 

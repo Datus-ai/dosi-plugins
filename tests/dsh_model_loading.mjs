@@ -77,12 +77,9 @@ semantic_model:
   })
   assert.equal(patched.content.length, 2)
   assert.match(patched.content[1].text, /bogus_root_key/)
-  // While the model stays broken, the next call says so once.
+  // The next call, which changed nothing, is not told again.
   const list = () => execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: projects[1] } },
     async () => ({ content: [{ type: 'text', text: 'dosi' }] }))
-  const told = await list()
-  assert.equal(told.content.length, 2)
-  assert.match(told.content[1].text, /bogus_root_key/)
   assert.deepEqual((await list()).content, [{ type: 'text', text: 'dosi' }])
   console.log('DSH: first-write continuation, post-edit migration, per-session paths and patch validation passed')
 } finally {

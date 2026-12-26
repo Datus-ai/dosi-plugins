@@ -1,4 +1,4 @@
-"""File-tool hooks using the real CLI; run with DOSI_DEV_BIN_DIR set."""
+"""Loading and checking model files with the real CLI; run with DOSI_DEV_BIN_DIR set."""
 
 import json
 import os
@@ -41,10 +41,11 @@ class ModelLoadingTests(unittest.TestCase):
         for key in ("DOSI_MODEL", "DOSI_MAPPING", "DOSI_ONTOLOGY", "DOSI_SECRETS_ENV"):
             self.env.pop(key, None)
 
-    def hook(self, tool="Read", after=False):
+    def hook(self, tool="Bash", after=False):
         return subprocess.run(
             ["python3", str(ROOT / "hooks/model-state.py"), *(["--after"] if after else [])],
-            input=json.dumps({"tool_name": tool, "tool_input": {"file_path": str(self.model)}, "cwd": str(self.project)}),
+            input=json.dumps({"tool_name": tool, "tool_input": {"file_path": str(self.model)}, "cwd": str(self.project)}
+                             if after else {"cwd": str(self.project)}),
             cwd=self.project, env=self.env, text=True, capture_output=True, timeout=60,
         )
 
@@ -56,7 +57,7 @@ class ModelLoadingTests(unittest.TestCase):
         self.assertNotIn("semantic_model:", text)
         self.assertEqual(sorted(path.name for path in self.model.parent.iterdir()), [self.model.name])
 
-    def test_first_read_normalizes_actual_nondefault_target_and_reuses_signature(self):
+    def test_session_start_normalizes_every_file_and_reuses_signatures(self):
         result = self.hook()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRewrittenInPlace()
@@ -83,12 +84,12 @@ class ModelLoadingTests(unittest.TestCase):
         self.assertEqual(self.hook().returncode, 0)
         self.assertEqual(other.read_text(), HISTORICAL)
         self.model = other
-        self.assertEqual(self.hook().returncode, 0)
+        self.assertEqual(self.hook("Edit", after=True).returncode, 0)
         self.assertRewrittenInPlace()
 
     def test_first_write_continues_and_post_edit_loading_preserves_changes(self):
         edited = HISTORICAL.replace("name: revenue", "name: gross_revenue")
-        result = self.hook("Write")
+        result = self.hook()
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertRewrittenInPlace()
         self.model.write_text(edited)
@@ -110,8 +111,7 @@ class ModelLoadingTests(unittest.TestCase):
         for _ in range(2):
             result = self.hook()
             self.assertEqual(result.returncode, 0, result.stderr)
-            message = json.loads(result.stdout)["hookSpecificOutput"]["additionalContext"]
-            self.assertIn("missing", message)
+            self.assertIn("missing", result.stdout)
         # A call that left the file alone is not blamed for its errors.
         result = self.hook("Bash", after=True)
         self.assertEqual((result.returncode, result.stdout), (0, ""), result.stderr)

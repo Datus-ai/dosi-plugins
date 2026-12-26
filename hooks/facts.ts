@@ -1,11 +1,11 @@
 // What the dosi mod knows about the project, gathered through `$` and never
-// through the model: the progress engine, the CLI's JSON and file existence.
+// through the model: the CLI's JSON and file existence.
 // The connections file is read here for names and types only (parse.ts).
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
 import type { DosiFacts } from '../types'
-import { extractJson, parseAsk, parseConnections, parseGraph, parseMetrics, parseValidate } from './parse'
+import { extractJson, parseConnections, parseGraph, parseMetrics, parseValidate } from './parse'
 
 const facts = atom({ plugin: 'dosi', key: 'facts' } as const, null)
 const graph = atom({ plugin: 'dosi', key: 'graph' } as const, null)
@@ -23,12 +23,6 @@ async function sh($: EngineInterface, root: string, argv: string[]): Promise<Run
   } catch {
     return { code: -1, out: '' }
   }
-}
-
-export async function progress($: EngineInterface, args: string[]): Promise<string> {
-  const root = await $.session.root()
-  const run = await sh($, root, [`${$.plugin.root}/bin/dosi-progress`, ...args])
-  return run.code === 0 ? run.out.trim() : ''
 }
 
 /** The installed dosi through the plugin's shim, JSON out, parsed. */
@@ -72,14 +66,9 @@ export async function refresh($: EngineInterface, force = false): Promise<DosiFa
   const ontologyPath = `${root}/dosi/ontology.yaml`
   const connPath = `${root}/dosi-connections.yaml`
   const [m, o, c] = await Promise.all([mtime($, modelPath), mtime($, ontologyPath), mtime($, connPath)])
-  const [stage, peek] = await Promise.all([progress($, ['stage']), progress($, ['peek'])])
   const signature = `${m}|${o}|${c}`
   const prev = await read($, facts)
-  if (!force && prev && prev.signature === signature && prev.isBinReady) {
-    const next = { ...prev, stage: stage || prev.stage, ask: parseAsk(peek) }
-    await update($, facts, () => next)
-    return next
-  }
+  if (!force && prev && prev.signature === signature && prev.isBinReady) return prev
 
   const connections = c ? parseConnections(await $.fs.read(connPath).catch(() => '')) : []
   let isBinReady = true
@@ -116,8 +105,6 @@ export async function refresh($: EngineInterface, force = false): Promise<DosiFa
     }
   }
   const next: DosiFacts = {
-    stage: stage || 'S0',
-    ask: parseAsk(peek),
     isBinReady,
     sources: m ? [] : await sources($, root),
     connections,

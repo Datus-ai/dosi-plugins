@@ -15,10 +15,6 @@ export type DosiEdge = { source: string; target: string; kind: string }
 export type DosiGraph = { layers: string[]; nodes: DosiNode[]; edges: DosiEdge[] }
 
 export type DosiFacts = {
-  /** S0..S6 from bin/dosi-progress. */
-  stage: string
-  /** A pending one-time question from `dosi-progress peek`: text and options. */
-  ask: { id: string; text: string; options: string[] } | null
   /** False while the dosi binary is still downloading. */
   isBinReady: boolean
   /** What the project folder holds that step 1 can connect from. */

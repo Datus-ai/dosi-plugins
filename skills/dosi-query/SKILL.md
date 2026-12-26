@@ -3,7 +3,6 @@ name: dosi-query
 description: Answer any data question — numbers, trends, breakdowns, rankings, "why did X change", or lists of records — through the dosi semantic layer instead of hand-written SQL. Use whenever the user asks about their data (revenue, orders, customers, any KPI) in a project that has dosi/models/*.yml, dosi/model.yaml or a dosi connection.
 allowed-tools:
   - Bash(dosi *)
-  - Bash(dosi-progress *)
   - mcp__plugin_dosi_dosi__list_metrics
   - mcp__plugin_dosi_dosi__list_dimensions
   - mcp__plugin_dosi_dosi__describe_metric
@@ -148,8 +147,18 @@ Fix it yourself first:
 - Anything else: three lines, what happened / why / next step
   ([../dosi-connect/references/errors.md](../dosi-connect/references/errors.md)).
 
-## 5. Ontology
+## 5. What else to suggest
 
-Do not bring up ontologies unless the user or a plugin hint does. When one
-is loaded, concept paths work wherever fields do (see the dosi-ontology
-skill).
+When an ontology is loaded, concept paths work wherever fields do (see the
+dosi-ontology skill).
+
+At most one suggestion in a conversation, as one line at the end of an answer,
+in the user's language, and never again once the user has declined or let it
+pass:
+
+- After the first answer computed from the model: they can ask how any of these
+  numbers is computed to see where it comes from.
+- Instead, when there is no `dosi/ontology.yaml`, the model has three datasets
+  or more, and the user has asked several questions about how kinds of things
+  relate (which customers ordered what): an ontology would let them ask in
+  business terms. On yes, go on with the dosi-ontology skill.

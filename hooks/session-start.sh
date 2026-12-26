@@ -1,6 +1,7 @@
 #!/bin/sh
-# SessionStart: make dosi usable with zero setup, and tell Claude — in at
-# most five lines — where this project stands and the ONE next step.
+# SessionStart: make dosi usable with zero setup, and tell the agent in a few
+# lines where this project stands and the ONE next step; in a project without
+# dosi, in one line.
 #
 #   * starts the dosi install in the background when none is usable (never
 #     waits on it), and checks for a newer release at most once a day
@@ -8,6 +9,8 @@
 #     DOSI_EXAMPLES for every later Bash call through $CLAUDE_ENV_FILE
 #   * detects config sources by EXISTENCE ONLY — it never opens profiles.yml,
 #     .env or dosi-connections.yaml (RFC D5)
+#   * loads the model files once, so that validate-on-edit.sh can tell later
+#     what a call changed
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export DOSI_LIB_ROOT
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
@@ -15,7 +18,6 @@ export DOSI_LIB_ROOT
 proj=$(dosi_project)
 data=$(dosi_data)
 bindir=$(dosi_bin_dir)
-progress="$DOSI_LIB_ROOT/bin/dosi-progress"
 
 # 1. Binary: detached, so a first-run download never blocks the session.
 dosi_bin_ready || dosi_install_in_background
@@ -31,12 +33,12 @@ fi
 model=""; onto=""
 [ -f "$proj/dosi/model.yaml" ] && model="$proj/dosi/model.yaml"
 [ -f "$proj/dosi/ontology.yaml" ] && onto="$proj/dosi/ontology.yaml"
-found=""; cfg=0
+found=""
 add() { found="${found:+${found}, }$1"; }
 [ -f "$proj/dosi-connections.yaml" ] && add "dosi-connections.yaml"
 { [ -f "$proj/dbt_project.yml" ] || [ -f "$proj/profiles.yml" ] || [ -f "$HOME/.dbt/profiles.yml" ] \
-  || [ -n "${DBT_PROFILES_DIR:-}" ]; } && { add "dbt profiles"; cfg=1; }
-[ -f "$proj/.env" ] && { add ".env (maybe Cube)"; cfg=1; }
+  || [ -n "${DBT_PROFILES_DIR:-}" ]; } && add "dbt profiles"
+[ -f "$proj/.env" ] && add ".env (maybe Cube)"
 local_files=$(find "$proj" -maxdepth 1 -type f \( -name '*.duckdb' -o -name '*.parquet' -o -name '*.csv' -o -name '*.sqlite' -o -name '*.db' \) 2>/dev/null \
   | head -n 3 | sed "s|^$proj/||" | tr '\n' ' ' | sed 's/ $//')
 [ -n "$local_files" ] && add "local data files $local_files"
@@ -59,21 +61,18 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
   } >> "$CLAUDE_ENV_FILE"
 fi
 
-# 4. Progress: what a previous session already reached.
-export CLAUDE_PROJECT_DIR="$proj"
-"$progress" record session
-[ -n "$model" ] && "$progress" record model
-[ -n "$onto" ] && "$progress" record ontology
-# Local files count as connected only when nothing points at a warehouse:
-# a stray .duckdb next to a dbt project must not skip choosing a connection.
-{ [ -f "$proj/dosi-connections.yaml" ] || { [ -n "$local_files" ] && [ $cfg -eq 0 ]; }; } \
-  && "$progress" record connected
-if [ -n "$model" ] && dosi_bin_ready; then
-  n=$(DOSI_MODEL="$model" "$bindir/dosi" --format json list datasets 2>/dev/null | grep -c '"source"')
-  "$progress" record datasets "${n:-0}"
-  "$progress" record relationships "$(grep -c 'from_columns' "$model" 2>/dev/null || echo 0)"
+say() { printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$(json_str "$1")"; }
+
+# 4. A project without dosi.
+if ! dosi_in_project; then
+  say "[dosi] The dosi plugin answers questions about the user's data. This project has no connection and no semantic model yet: on the first such question use the dosi-connect skill (found here: ${found:-no connection config or local data files}). Never open the files that hold connections or passwords."
+  exit 0
 fi
-stage=$("$progress" stage)
+export CLAUDE_PROJECT_DIR="$proj"
+state=""
+if [ -d "$proj/dosi" ] && dosi_bin_ready; then
+  state=$(printf '{"cwd":"%s"}' "$(json_str "$proj")" | python3 "$DOSI_LIB_ROOT/hooks/model-state.py" 2>/dev/null)
+fi
 
 # 5. A few lines of context, one next step.
 if [ -n "$model" ]; then
@@ -81,12 +80,8 @@ if [ -n "$model" ]; then
 else
   where="no semantic model yet"
 fi
-if [ -z "$model" ] && [ "$stage" = S0 ]; then
-  if [ -n "$found" ]; then
-    next="On the first data question, connect with the dosi-connect skill from what was found (check that files exist, never open them), then build a model with dosi-model."
-  else
-    next="On the first data question, use the dosi-connect skill and ask where the data lives."
-  fi
+if [ -z "$model" ] && [ ! -f "$proj/dosi-connections.yaml" ]; then
+  next="On the first data question, connect with the dosi-connect skill, then build a model with dosi-model."
 elif [ -z "$model" ]; then
   next="Connected, no model yet: on a data question, use the dosi-model skill to build a small model for that question first."
 else
@@ -100,7 +95,7 @@ for candidate in "$proj"/dosi/models/*.yml; do
   break
 done
 
-ctx="[dosi] Stage $stage · $where · found: ${found:-no connection config or local data files}
+ctx="[dosi] $where · found: ${found:-no connection config or local data files}
 [dosi] Next: $next
 [dosi] Rules: answer data questions with dosi's tools (MCP server dosi: run_query, select, describe_metric, ...; without it the CLI: dosi query/select/show), never with hand-written SQL over tables the model covers. Look at the warehouse only with the user's own client, never with a password on the command line. Never open profiles.yml, .env, dosi-connections.yaml or secrets.env, nor offer to: list connections with list_connections, and for a change tell the user which line to edit. Report errors as what happened / why / next step.
 [dosi] Write every line the user sees, short progress lines included, in the language the user writes in."
@@ -119,9 +114,7 @@ if [ -z "${DOSI_DEV_BIN_DIR:-}" ] && [ -n "$current" ] && [ -n "$latest" ] \
   ctx="$ctx
 [dosi] dosi $latest is out (this machine runs $current). Once in this session, at the end of an answer, tell the user in one line that saying \"upgrade dosi\" installs it. Never upgrade unless asked."
 fi
-case "$stage" in
-  S0|S1|S2|S3) ctx="$ctx
-[dosi] Do not bring up ontologies unless the user does." ;;
-esac
+[ -n "$state" ] && ctx="$ctx
+[dosi] $state"
 
-printf '{"hookSpecificOutput":{"hookEventName":"SessionStart","additionalContext":"%s"}}\n' "$(json_str "$ctx")"
+say "$ctx"
