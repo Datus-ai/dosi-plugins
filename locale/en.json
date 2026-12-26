@@ -1,0 +1,7 @@
+{
+  "meta": {
+    "title": "Dosi: ask your data",
+    "description": "Ask data questions in plain words. Dosi connects your warehouse or local files, and answers from metrics you define once, with the SQL and lineage to check.",
+    "detail": "dsh/intro.md"
+  }
+}
