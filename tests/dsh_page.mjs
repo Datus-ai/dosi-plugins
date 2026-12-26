@@ -3,10 +3,11 @@
 //
 //   PLAYWRIGHT_DIR  a folder where `npm install playwright-core` ran
 //   CHROME          a Chromium to run
+//   DUCKDB          optional: the DuckDB command line (default: duckdb)
 //   SHOTS           optional: a folder for screenshots
 import assert from 'node:assert/strict'
-import { spawn } from 'node:child_process'
-import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { spawn, spawnSync } from 'node:child_process'
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { createRequire } from 'node:module'
 import { createServer } from 'node:net'
 import { join, resolve } from 'node:path'
@@ -54,6 +55,77 @@ semantic_model:
       - name: visit_count
         expression: ${sql('COUNT(visits.id)')}
 `
+const ontology = `version: 0.3.0.dev0
+name: Shop
+ontology:
+  - concept: Region
+    type: ValueType
+    extends: [String]
+    requires: ["Region == 'north' OR Region == 'south'"]
+  - concept: Customer
+    type: EntityType
+    identify_by: [id]
+    relationships:
+      - {name: id, roles: [{concept: Integer}], multiplicity: OneToOne, verbalizes: ['{Customer} is identified by {Integer}']}
+      - {name: region, roles: [{concept: Region}], multiplicity: ManyToOne, verbalizes: ['{Customer} lives in {Region}']}
+  - concept: Order
+    type: EntityType
+    identify_by: [id]
+    relationships:
+      - {name: id, roles: [{concept: Integer}], multiplicity: OneToOne, verbalizes: ['{Order} is identified by {Integer}']}
+      - {name: placed_by, roles: [{concept: Customer}], multiplicity: ManyToOne, verbalizes: ['{Order} is placed by {Customer}']}
+`
+const customer = 'referent_mappings: [{relationship: id, expression: customers.id}]'
+const order = 'referent_mappings: [{relationship: id, expression: orders.id}]'
+const mapping = `version: 0.3.0.dev0
+name: shop_mapping
+ontology_ref: {name: Shop, iri: ./ontology.yaml}
+semantic_model_ref: {name: shop, iri: ./model.yaml}
+concept_mappings:
+  - concept: Customer
+    object_mappings: [{${customer}}]
+    link_mappings:
+      - object_mapping: {${customer}}
+        children: [{object_mapping: {concept: Region, expression: customers.region}, relationship: region}]
+  - concept: Order
+    object_mappings: [{${order}}]
+    link_mappings:
+      - object_mapping: {${order}}
+        children: [{object_mapping: {referent_mappings: [{relationship: id, expression: orders.customer_id}]}, relationship: placed_by}]
+`
+// Importing it leaves a file behind: the page must never do that.
+const program = `import os
+open(os.path.join(os.path.dirname(__file__), "ran"), "w").close()
+from dosi_decision import function
+
+@function(returns="number")
+def score(value):
+    return value
+`
+const decision = `ontology Shop
+use python "score.py"
+# Who gets a call this week.
+decision call_list for Customer where Customer.region = 'north'
+  param floor = 100 range 50..500
+
+  let spent = revenue()
+  let points = score(spent)
+
+  if spent is null then SKIP
+  elif points < floor then
+    if order_count() > 1 then CALL(reason: "loyal") else WATCH
+  else FINE
+
+  expect CALL.share <= 0.2
+`
+
+// The decisions' project: its rows are in the model, over an empty database.
+const inline = (rows, columns) => `"SELECT * FROM (VALUES ${rows}) AS t(${columns})"`
+const calls = model
+  .replace('source: main.orders', `source: ${inline('(1, 1, 60, 0), (2, 1, 90, 0), (3, 2, 80, 0), (4, 3, 400, 10)', 'id, customer_id, amount, discount')}`)
+  .replace('source: main.customers', `source: ${inline("(1, 'north'), (2, 'north'), (3, 'north'), (4, 'north'), (5, 'south')", 'id, region')}`)
+  .replace('name: orders\n', 'name: orders\n    primary_key: [id]\n')
+  .replace(field('status'), '')
 
 const { dir, env, node, bin, check, finish } = lab('web')
 const project = join(dir, 'shop')
@@ -200,6 +272,130 @@ try {
   await check('no other sign-in, no page', async () => {
     const response = await fetch(new URL('/api/dosi.page?session=x', url))
     assert.ok([401, 403].includes(response.status), String(response.status))
+  })
+  const shop = join(dir, 'calls')
+  const ran = () => existsSync(join(shop, 'dosi/decisions/ran'))
+  await check('decisions and concepts have tabs only once the project has them', async () => {
+    mkdirSync(join(shop, 'dosi'), { recursive: true })
+    writeFileSync(join(shop, 'dosi/model.yaml'), calls)
+    spawnSync(process.env.DUCKDB ?? 'duckdb', [join(shop, 'calls.duckdb'), 'select 1'])
+    writeFileSync(join(shop, 'dosi-connections.yaml'), 'datasources:\n  local: {type: duckdb, uri: "duckdb:///calls.duckdb", default: true}\n')
+    await open(shop)
+    await row('revenue').waitFor()
+    assert.equal(await dosi.getByRole('tab').count(), 2)
+    writeFileSync(join(shop, 'dosi/ontology.yaml'), ontology)
+    writeFileSync(join(shop, 'dosi/mapping.yaml'), mapping)
+    mkdirSync(join(shop, 'dosi/decisions'))
+    writeFileSync(join(shop, 'dosi/decisions/score.py'), program)
+    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision)
+    await dosi.getByRole('tab', { name: 'Decisions 1' }).click()
+    await dosi.getByRole('tab', { name: 'Concepts 2' }).waitFor()
+    await seen('Never run')
+    await seen('No errors')
+  })
+  const flow = async () => (await dosi.locator('.dosi-flow').first().innerText()).replace(/\s+/g, ' ')
+  await check('a decision shows its tree, and its Python does not run', async () => {
+    await row('call_list').click()
+    assert.equal(await flow(), "spent is null yes SKIP no points < floor floor = 100 yes order_count() > 1 yes CALL reason: 'loyal' no WATCH no FINE")
+    assert.ok(!ran())
+  })
+  const attempt = dosi.getByRole('button', { name: 'Try', exact: true })
+  const floor = dosi.locator('.dosi-try label', { hasText: 'floor' }).locator('input')
+  await check('its Python runs only once allowed', async () => {
+    assert.ok(await attempt.isDisabled())
+    await dosi.getByRole('checkbox').check()
+    assert.ok(!ran())
+  })
+  await check('trying another value: the new counts on the tree, and the change', async () => {
+    await floor.fill('200')
+    await attempt.click()
+    await seen('With your values: 4 decided')
+    assert.equal(await flow(), "spent is null yes SKIP 1 · 25% no points < floor floor = 200 yes order_count() > 1 yes CALL 1 · 25% +1 reason: 'loyal' no WATCH 1 · 25% no FINE 1 · 25% −1")
+    await seen('floor = 200')
+    await shot('decision-tried')
+  })
+  await check('it leaves nothing in the project', () => assert.ok(!existsSync(join(shop, '.dosi'))))
+  await check('a value out of range is refused in words', async () => {
+    await floor.fill('9000')
+    await attempt.click()
+    await seen('outside its range 50..500')
+    await dosi.getByRole('button', { name: 'Reset' }).click()
+    assert.equal(await floor.inputValue(), '100')
+  })
+  await check('a new run shows by itself: outcomes in the order of the rule, and what it missed', async () => {
+    const run = (day, ...rest) => {
+      const { status, stderr } = spawnSync(join(env.DOSI_DEV_BIN_DIR, 'dosi'), ['decision', '--decisions', 'dosi/decisions', '--model', 'dosi/model.yaml',
+        '--ontology', 'dosi/ontology.yaml', '--mapping', 'dosi/mapping.yaml', 'run', 'call_list', '--as-of', day, '--connection', 'local', '--production', '--label', 'v1', '--allow-program', ...rest],
+      { cwd: shop, env, encoding: 'utf8' })
+      assert.equal(status, 0, stderr)
+    }
+    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision.replace('= 100 range', '= 60 range'))
+    run('2026-11-30')
+    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision.replace('= 100 range', '= 200 range'))
+    run('2026-12-07')
+    await seen('Production runs (2)')
+    assert.match((await row('call_list').innerText()).replace(/\s+/g, ' '), /2026-12-07 SKIP 1 ?CALL 1 ?WATCH 1 ?FINE 1/)
+    await seen('With the 4 decided on 2026-12-07')
+    await seen('Not met in the latest run')
+    await seen('earlier rule')
+    await shot('decision')
+  })
+  await check('trying with the values of a run asks the warehouse nothing', async () => {
+    renameSync(join(shop, 'calls.duckdb'), join(shop, 'away.duckdb'))
+    await dosi.getByRole('checkbox').check()
+    await floor.fill('100')
+    await attempt.click()
+    await seen('With your values: 4 decided')
+    assert.match(await flow(), /CALL 0 · 0% −1/)
+    renameSync(join(shop, 'away.duckdb'), join(shop, 'calls.duckdb'))
+  })
+  await check('from the decision to its concept, to a metric, and back', async () => {
+    await dosi.getByRole('button', { name: 'Customer', exact: true }).click()
+    await seen('Order is placed by Customer')
+    await seen('north, south')
+    await shot('concept')
+    await dosi.getByRole('button', { name: 'revenue', exact: true }).click()
+    await seen('Used by')
+    await dosi.getByRole('button', { name: 'call_list', exact: true }).click()
+    await dosi.locator('.dosi-flow').first().waitFor()
+  })
+  await check('decisions and concepts in Chinese and in the dark', async () => {
+    const context = await browser.newContext({ viewport: { width: 1400, height: 1000 }, locale: 'zh-CN', colorScheme: 'dark' })
+    const zh = await context.newPage()
+    zh.setDefaultTimeout(20_000)
+    await zh.goto(url)
+    await zh.goto(page.url())
+    const panel = zh.locator('.dosi-page:visible')
+    await panel.or(zh.getByRole('button', { name: '打开右侧边栏' })).first().waitFor()
+    if (!await panel.isVisible()) {
+      await zh.getByRole('button', { name: '打开右侧边栏' }).click()
+      await zh.getByText('Dosi', { exact: true }).last().click()
+    }
+    await panel.getByRole('tab', { name: '业务概念 2' }).click()
+    await panel.locator('.dosi-row', { has: zh.locator('b', { hasText: /^Customer$/ }) }).click()
+    await panel.getByText('判断它的决策').waitFor()
+    if (SHOTS) await zh.screenshot({ path: join(SHOTS, 'zh-concept.png') })
+    await panel.getByRole('button', { name: 'call_list', exact: true }).click()
+    await panel.getByText('正式执行（2 次）').waitFor()
+    if (SHOTS) await zh.screenshot({ path: join(SHOTS, 'zh-decision.png') })
+    await context.close()
+  })
+  await check('a decision that cannot be read or run says so, beside the others', async () => {
+    writeFileSync(join(shop, 'dosi/decisions/broken.decision'), 'decision broken for Customer\n  if then\n')
+    writeFileSync(join(shop, 'dosi/decisions/lost.decision'), 'ontology Shop\ndecision lost for Customer\n  if gone() > 1 then A\n  else B\n')
+    await dosi.getByRole('tab', { name: 'Decisions 3' }).waitFor()
+    await row('broken').click()
+    await seen('expected an expression')
+    await row('lost').click()
+    await seen('The model has no metric gone')
+    await shot('decision-errors')
+    assert.equal(readFileSync(join(shop, 'dosi/model.yaml'), 'utf8'), calls)
+  })
+  await check('an attempt needs a sign-in and JSON', async () => {
+    const response = await fetch(new URL('/api/dosi.try', url), { method: 'POST', body: '{}' })
+    assert.ok([401, 403].includes(response.status), String(response.status))
+    assert.equal(await page.evaluate(async () => (await fetch('/api/dosi.try', { method: 'POST', body: '{}' })).status), 415)
+    problems.length = problems.findLastIndex(text => !/415|400/.test(text)) + 1
   })
   await check('an empty project says what to do', async () => {
     await open(join(dir, 'empty'))

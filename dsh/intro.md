@@ -66,6 +66,10 @@ In the web UI, open the right sidebar and choose **Dosi**. It shows the current
 project's connections, errors in the model, and every metric and dataset with its
 definition and where it comes from. It updates when the model changes.
 
+If the project has decisions, it draws each one as a tree with the outcomes of the
+latest run, and lets you try other parameter values. If it has an ontology, it lists the
+business concepts and how they are linked.
+
 ![The Dosi page in the right sidebar: connections, the model, and the definition and lineage of a metric](intro.webp)
 
 ## Your own data
