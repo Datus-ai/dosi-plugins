@@ -17,6 +17,9 @@ spec = spec_from_loader("studio", SourceFileLoader("studio", str(ROOT / "bin/dat
 studio = module_from_spec(spec)
 spec.loader.exec_module(studio)
 transfer = studio.transfer
+page_spec = spec_from_loader("page_studio", SourceFileLoader("page_studio", str(ROOT / "dsh/studio.py")))
+page = module_from_spec(page_spec)
+page_spec.loader.exec_module(page)
 PRIVATE = "https://studio.example.org:8443"
 
 
@@ -39,6 +42,23 @@ class StudioSetup(unittest.TestCase):
     def cli(self, *args):
         with patch.object(sys, "argv", ["datus-studio", *args]):
             studio.main()
+
+    def test_the_dosi_page_reads_checks_and_changes_the_address(self):
+        self.assertEqual(page.answer("get"), {"origin": transfer.PUBLIC, "public": transfer.PUBLIC})
+        self.assertEqual(page.answer("check", "http://studio.example.org"), {"error": "invalid_address"})
+        with patch.object(page.setup, "discover", return_value={}) as discover:
+            self.assertEqual(page.answer("check", f" {PRIVATE}/mcp "), {"origin": PRIVATE, "registers": False})
+            self.assertFalse(self.file.exists())
+            discover.return_value = {"registration_endpoint": PRIVATE + "/oauth/register"}
+            self.assertEqual(page.answer("set", PRIVATE), {"origin": PRIVATE, "registers": True})
+            self.assertEqual(page.answer("get")["origin"], PRIVATE)
+            discover.side_effect = page.setup.SetupError("no challenge")
+            self.assertEqual(page.answer("set", transfer.PUBLIC), {"error": "not_studio", "reason": "no challenge"})
+            discover.side_effect = ssl.SSLCertVerificationError()
+            self.assertEqual(page.answer("set", transfer.PUBLIC), {"error": "untrusted_certificate"})
+        self.assertEqual(self.file.read_text(), PRIVATE)
+        self.file.chmod(0o666)
+        self.assertEqual(page.answer("get")["error"], "untrusted_setting")
 
     def host(self, cmd, **kwargs):
         client, _, verb, *args = cmd
@@ -67,10 +87,12 @@ class StudioSetup(unittest.TestCase):
             f'Bearer resource_metadata="{origin}/.well-known/oauth-protected-resource/mcp"')
         def request(method, path, **kwargs):
             self.assertEqual(method, "GET")
+            # The official site's firewall refuses requests without one.
+            self.assertEqual(kwargs["headers"]["User-Agent"], "dosi-plugins")
             if path == "/mcp":
                 response.status = 401
                 return
-            self.assertEqual(kwargs, {"headers": {"Accept": "application/json"}})
+            self.assertEqual(kwargs, {"headers": {"Accept": "application/json", "User-Agent": "dosi-plugins"}})
             if path == "/.well-known/oauth-protected-resource/mcp":
                 data = {"resource": origin + "/mcp", "authorization_servers": [origin]}
             else:

@@ -71,6 +71,9 @@ If the project has decisions, it draws each one as a tree with the outcomes of t
 latest run, and lets you try other parameter values. If it has an ontology, it lists the
 business concepts and how they are linked.
 
+To work with your team's Datus Studio, set its address in the **Datus Studio** section
+and sign in there. This is optional, and needs DeepSeek Harness 0.3 or later.
+
 ![The Dosi page in the right sidebar: connections, the model, and the definition and lineage of a metric](intro.webp)
 
 ## Your own data

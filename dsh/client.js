@@ -1,7 +1,8 @@
 // The Dosi page of DSH's right sidebar: connections, model errors, metrics,
 // datasets, lineage, decisions and the ontology's concepts of the session's
 // project, from page.mjs. Read-only: a decision can be tried with other
-// parameters, which keeps nothing.
+// parameters, which keeps nothing. And the Datus Studio account, from
+// studio.mjs: its address, who is signed in, sign-in and sign-out.
 //
 // Written in the form DSH's module loader takes, so there is no build step: a
 // factory with a synchronous `require`, and React without JSX.
@@ -14,6 +15,8 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
   /** How often a visible page asks whether a file changed, and while dosi is installed. */
   const POLL_MS = 5000
   const INSTALL_POLL_MS = 3000
+  /** And while the user signs in to Studio in another tab. */
+  const SIGN_IN_POLL_MS = 1000
   /** Rows drawn before "show more": a Hub model can have thousands. */
   const PAGE_ROWS = 100
 
@@ -109,6 +112,38 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     links: 'Linked to',
     splits: 'Metrics it can split',
     decidedBy: 'Decisions about it',
+    studioAbout: 'Optional: shared metrics, alerts and published agents of your team.',
+    studioSignedOut: 'Not signed in',
+    studioSigningIn: 'Finish signing in in the browser tab that opened',
+    studioStarting: 'Starting the sign-in…',
+    studioConnecting: 'Connecting…',
+    studioSignedIn: 'Signed in',
+    studioExpired: 'The sign-in has expired or belongs to another address. Sign in again.',
+    studioUnavailable: 'Studio cannot be reached. Restart DeepSeek Harness to try again, or sign in again.',
+    studioUnsupported: 'Signing in here needs DeepSeek Harness 0.3 or later.',
+    studioNameTaken: 'The DeepSeek Harness settings already have an MCP server named “datus”. Remove it there to sign in here.',
+    studioFailed: 'The sign-in did not complete. Try again.',
+    studioHere: 'Use a browser on the computer that runs DeepSeek Harness.',
+    signIn: 'Sign in',
+    signOut: 'Sign out',
+    switchUser: 'Switch account',
+    switchHint: 'Studio takes the account your browser is signed in with. For another one, first sign out in Studio:',
+    openSignIn: 'Open the sign-in page',
+    cancel: 'Cancel',
+    address: 'Studio address',
+    changeAddress: 'Change address',
+    save: 'Save',
+    checking: 'Checking…',
+    useOfficial: 'Use the official site',
+    addressHint: 'The HTTPS address of your Studio. Codex and Claude Code on this computer use the same one to transfer models.',
+    addressSignsOut: 'Another address signs you out.',
+    'studio.invalid_address': 'That is not a Studio address. It looks like https://datus.example.com:8443, without a path.',
+    'studio.not_studio': 'No Datus Studio with sign-in for agents answers there.',
+    'studio.untrusted_certificate': 'The certificate of this address is not trusted on this computer.',
+    'studio.unreachable': 'This address cannot be reached.',
+    'studio.not_saved': 'The address could not be saved in ~/.config/dosi/datus_host.',
+    'studio.untrusted_setting': '~/.config/dosi/datus_host is not usable: it must hold one HTTPS address, belong to you and be writable by you only. Saving an address here replaces it.',
+    'studio.no_registration': 'This Studio does not accept sign-ins from DeepSeek Harness yet. Its administrator has to update it.',
   }
   const zh = {
     guide: '构建可复用的指标、语义模型、本体和数据决策',
@@ -202,6 +237,38 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     links: '与其他概念的关系',
     splits: '可以按它拆分的指标',
     decidedBy: '判断它的决策',
+    studioAbout: '可选：使用团队共享的指标、告警和已发布的 Agent。',
+    studioSignedOut: '未登录',
+    studioSigningIn: '请在打开的浏览器标签页里完成登录',
+    studioStarting: '正在发起登录…',
+    studioConnecting: '正在连接…',
+    studioSignedIn: '已登录',
+    studioExpired: '登录已过期，或者是另一个地址的登录。请重新登录。',
+    studioUnavailable: '连不上 Studio。可以重启 DeepSeek Harness 再试，或者重新登录。',
+    studioUnsupported: '在这里登录需要 DeepSeek Harness 0.3 或更高版本。',
+    studioNameTaken: 'DeepSeek Harness 设置里已经有一个叫“datus”的 MCP 服务器。先在设置里删掉它，才能在这里登录。',
+    studioFailed: '登录没有完成，请重试。',
+    studioHere: '请使用运行 DeepSeek Harness 的那台电脑上的浏览器。',
+    signIn: '登录',
+    signOut: '退出登录',
+    switchUser: '切换用户',
+    switchHint: 'Studio 会使用浏览器里已登录的账号。要换成别的账号，先在 Studio 里退出：',
+    openSignIn: '打开登录页面',
+    cancel: '取消',
+    address: 'Studio 地址',
+    changeAddress: '修改地址',
+    save: '保存',
+    checking: '正在检查…',
+    useOfficial: '使用官方站点',
+    addressHint: '填写 Studio 的 HTTPS 地址。这台电脑上的 Codex 和 Claude Code 传输模型时也用这个地址。',
+    addressSignsOut: '换成别的地址会退出当前登录。',
+    'studio.invalid_address': '这不是有效的 Studio 地址。格式类似 https://datus.example.com:8443，不带路径。',
+    'studio.not_studio': '这个地址上没有支持 Agent 登录的 Datus Studio。',
+    'studio.untrusted_certificate': '这台电脑不信任该地址的证书。',
+    'studio.unreachable': '连不上这个地址。',
+    'studio.not_saved': '没能把地址保存到 ~/.config/dosi/datus_host。',
+    'studio.untrusted_setting': '~/.config/dosi/datus_host 不能使用：里面应当只有一个 HTTPS 地址，文件属于你，并且只有你能写。在这里保存地址会替换它。',
+    'studio.no_registration': '这个 Studio 还不支持从 DeepSeek Harness 登录，需要管理员升级。',
   }
 
   const CSS = `
@@ -221,6 +288,11 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
 .dosi-dot { flex: none; width: 7px; height: 7px; border-radius: 50%; align-self: center; background: #2f9e62; }
 .dosi-dot[data-tone=bad] { background: var(--dsw-alias-state-error-primary, #d6453d); }
 .dosi-dot[data-tone=warn] { background: #d08a1d; }
+.dosi-dot[data-tone=off] { background: var(--dsw-alias-label-tertiary, #999); }
+.dosi-studio form { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0; }
+.dosi-page .dosi-studio input { flex: 1 1 200px; width: auto; min-width: 0; }
+.dosi-studio .dosi-line { gap: 4px 10px; overflow-wrap: anywhere; }
+.dosi-page .dosi-link:disabled { opacity: .5; cursor: default; text-decoration: none; }
 .dosi-tag { padding: 0 5px; border: 1px solid var(--dsw-alias-border-l2); border-radius: 4px; font-size: 11px; color: var(--dsw-alias-label-secondary); white-space: nowrap; }
 .dosi-page select { max-width: 100%; padding: 3px 6px; border: 1px solid var(--dsw-alias-border-l2); border-radius: var(--dsw-radius-sm, 6px); background: var(--dsw-alias-bg-base); }
 .dosi-issues { margin: 6px 0; padding: 0; list-style: none; }
@@ -344,6 +416,108 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
         c.isDefault && facts.connections.length > 1 && h('span', { className: 'dosi-tag' }, t('default')),
         h('span', { className: 'dosi-dim' }, !c.code ? t('connectionReady')
           : c.missing.length ? t('connectionMissing', { names: c.missing.join(', ') }) : t('connectionProblem', { code: c.code })))))
+  }
+
+  /** The Studio account, asked for while the page is visible and more often while the user signs in. */
+  function useStudio(visible) {
+    const [state, setState] = useState({ account: null, busy: '', error: '' })
+    const latest = useRef(0)
+    const signingIn = state.account?.phase === 'signing_in' || state.account?.phase === 'connecting'
+    const send = useCallback(async (body, signal) => {
+      // An answer to an earlier request says nothing about what came after it.
+      const turn = ++latest.current
+      const response = await fetch('api/dosi.studio', body
+        ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : { signal })
+      const account = await response.json()
+      if (!response.ok) throw new Error(account.error ?? response.status)
+      if (turn === latest.current) setState(s => ({ ...s, account }))
+      return account
+    }, [])
+    useEffect(() => {
+      if (!visible || state.busy) return undefined
+      const abort = new AbortController()
+      let timer
+      const ask = async () => {
+        await send(undefined, abort.signal).catch(() => {})
+        if (!abort.signal.aborted) timer = setTimeout(ask, signingIn ? SIGN_IN_POLL_MS : POLL_MS)
+      }
+      void ask()
+      return () => {
+        abort.abort()
+        clearTimeout(timer)
+      }
+    }, [visible, signingIn, state.busy, send])
+    const act = async (action, rest) => {
+      setState(s => ({ ...s, busy: action, error: '' }))
+      try {
+        const account = await send({ action, ...rest })
+        setState(s => ({ ...s, busy: '' }))
+        return account
+      } catch (error) {
+        setState(s => ({ ...s, busy: '', error: String(error?.message ?? error) }))
+        return null
+      }
+    }
+    const forget = () => setState(s => ({ ...s, error: '' }))
+    return { ...state, act, forget }
+  }
+
+  /** Datus Studio: which one, who is signed in, and the ways to change either. */
+  function StudioAccount({ visible, t }) {
+    const { account, busy, error, act, forget } = useStudio(visible)
+    const [address, setAddress] = useState(null)
+    if (!account) return null
+    const { phase, user, origin, site } = account
+    const says = code => t(`studio.${code}`) === `studio.${code}` ? code : t(`studio.${code}`)
+    const signIn = async () => {
+      const started = await act('sign-in')
+      // The link stays for a browser that blocks this.
+      if (started?.url) window.open(started.url, '_blank', 'noopener')
+    }
+    const save = async event => {
+      event.preventDefault()
+      if (await act('address', { address })) setAddress(null)
+    }
+    const link = (label, onClick) => h('button', { type: 'button', className: 'dosi-link', disabled: Boolean(busy), onClick }, label)
+    const page = href => h('a', { className: 'dosi-link', href, target: '_blank', rel: 'noopener noreferrer' }, new URL(href).host)
+    const [tone, status] = {
+      signed_in: ['good', user ? '' : t('studioSignedIn')],
+      signing_in: ['warn', t(account.url ? 'studioSigningIn' : 'studioStarting')],
+      connecting: ['warn', t('studioConnecting')],
+      expired: ['warn', t('studioExpired')],
+      unavailable: ['bad', t('studioUnavailable')],
+      unsupported: ['off', t('studioUnsupported')],
+      name_taken: ['warn', t('studioNameTaken')],
+    }[phase] ?? ['off', t('studioSignedOut')]
+    const signedIn = ['signed_in', 'connecting', 'expired', 'unavailable'].includes(phase)
+    return h('section', { className: 'dosi-studio', 'data-dosi-studio': phase },
+      h('h3', null, 'Datus Studio'),
+      h(Status, { tone },
+        user && h('b', null, user.name || user.email),
+        user?.name && user.email && h('span', { className: 'dosi-dim' }, user.email),
+        status && h('span', { className: 'dosi-dim' }, busy === 'sign-in' ? t('studioStarting') : status)),
+      phase === 'signed_out' && h('p', { className: 'dosi-dim' }, t('studioAbout')),
+      origin && address === null && h('div', { className: 'dosi-line' }, page(origin),
+        phase !== 'signing_in' && link(t('changeAddress'), () => setAddress(origin))),
+      account.error && h('p', { className: 'dosi-bad' }, says(account.error)),
+      !origin && address === null && link(t('changeAddress'), () => setAddress(site)),
+      address !== null && h('form', { onSubmit: save },
+        h('input', { value: address, 'aria-label': t('address'), placeholder: 'https://datus.example.com:8443', autoFocus: true, spellCheck: false,
+          disabled: Boolean(busy), onChange: e => setAddress(e.target.value) }),
+        h('button', { type: 'submit', className: 'dosi-go', disabled: Boolean(busy) || !address.trim() }, t(busy === 'address' ? 'checking' : 'save')),
+        address !== site && link(t('useOfficial'), () => setAddress(site)),
+        link(t('cancel'), () => { setAddress(null); forget() }),
+        h('span', { className: 'dosi-dim' }, t('addressHint'), signedIn && ` ${t('addressSignsOut')}`)),
+      error ? h('p', { className: 'dosi-bad', role: 'alert' }, says(error))
+        : account.failed && !busy && h('p', { className: 'dosi-bad', role: 'alert' }, t('studioFailed')),
+      address === null && h('div', { className: 'dosi-line' },
+        phase === 'signing_in' && account.url && h('a', { className: 'dosi-link', href: account.url, target: '_blank', rel: 'noopener noreferrer' }, t('openSignIn')),
+        phase === 'signing_in' && link(t('cancel'), () => act('cancel')),
+        ['signed_out', 'expired', 'unavailable'].includes(phase) && origin && h('button', { type: 'button', className: 'dosi-go', disabled: Boolean(busy), onClick: signIn }, t('signIn')),
+        phase === 'signed_in' && link(t('switchUser'), signIn),
+        signedIn && link(t('signOut'), () => act('sign-out'))),
+      phase === 'signing_in' && h('p', { className: 'dosi-dim' }, t('studioHere')),
+      phase === 'signing_in' && user && h('p', { className: 'dosi-dim' }, t('switchHint'), ' ', page(origin)))
   }
 
   const Issues = ({ issues, tone }) => h('ul', { className: 'dosi-issues', 'data-tone': tone }, issues.map((issue, i) => h('li', { key: i },
@@ -625,6 +799,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
       facts?.status === 'install_failed' && facts.reason && h('p', { className: 'dosi-dim' }, facts.reason),
       facts?.status === 'ready' && [
         h(Connections, { key: 'connections', facts, t }),
+        h(StudioAccount, { key: 'studio', visible: tab.visible !== false, t }),
         h(Model, { key: 'model', facts, onModel: setModel, t }),
         facts.model && h(Browser, { key: facts.model.path, facts, sessionId, t })])
   }

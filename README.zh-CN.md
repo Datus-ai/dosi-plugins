@@ -77,7 +77,7 @@ npx @deepseek-ai/dsh plugin --profile web add github:Datus-ai/dosi-plugins
 
 ## 连接 Datus Studio（可选）
 
-使用本地 Dosi 无需 Studio 账号。Codex 和 Claude Code 还可以通过 HTTP MCP
+使用本地 Dosi 无需 Studio 账号。DeepSeek Harness 在 [Dosi 页面](#deepseek-harnessdosi-页面)上登录。Codex 和 Claude Code 还可以通过 HTTP MCP
 连接远程 Studio。根据需要，任选一句发给智能体。
 
 **使用官方站点**（需要站点已开通 MCP）
@@ -216,6 +216,7 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 
 在网页界面打开右侧边栏，选 **Dosi**，可以看到当前项目的数据连接、模型里的错误，以及每个指标和数据集的定义和来源。
 项目里有决策时，页面会画出决策树，还可以换参数试算；有本体时，会列出业务概念和它们之间的关系。模型改动后，页面会自动更新。
+页面的 **Datus Studio** 一栏可以[设置 Studio 地址](docs/studio-mcp.zh-CN.md#deepseek-harness)，查看当前登录的用户，以及登录、退出和切换用户。
 
 ![DeepSeek Harness 里的 Dosi 页面：数据连接、模型，以及一个指标的定义和来源](dsh/intro.zh.webp)
 
