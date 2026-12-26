@@ -1,13 +1,14 @@
-Ask about your data in a conversation and get numbers you can check.
-[Dosi](https://dosi.datus.ai) is a local semantic layer built on
-[Apache Ossie](https://dosi.datus.ai/concepts/what-is-osi/): what "revenue" means is
-defined once, in a model file in your project, and every answer is computed from that
-definition. The agent builds the model with you; you type no YAML and no SQL.
+[Dosi](https://dosi.datus.ai) is a local data semantic layer built on
+[Apache Ossie](https://dosi.datus.ai/concepts/what-is-osi/). Use it to build reusable
+metrics, semantic models, ontologies and data decisions. What "revenue" means is defined
+once, in a model file in your project, and every answer is computed from that definition.
+The agent builds the model with you; you type no YAML and no SQL.
 
 - **Connect** a warehouse (Snowflake, BigQuery, Databricks, Postgres, MySQL,
   ClickHouse, StarRocks and [more](https://dosi.datus.ai/connectors/)) or a local
   DuckDB or SQLite file
 - **Build** a semantic model: datasets, relationships and metrics
+- **Describe** the business: an ontology of concepts and how they relate, once you need one
 - **Ask** for totals, trends, rankings and individual records
 - **Explain** how a number is computed and why it changed
 - **Decide** by rule: give each store, customer or order one outcome to act on
@@ -82,8 +83,8 @@ Open a session in your project folder and say "Connect to my data".
 | A DuckDB or SQLite file | It is connected directly |
 | Neither | The agent asks where your data is |
 
-Passwords stay out of the conversation: the agent leaves a placeholder and you fill it
-in yourself, in a local file or an environment variable.
+You never need to type a password in the conversation: the agent leaves a placeholder
+and you fill it in yourself, in a local file or an environment variable.
 
 ## Decisions
 
