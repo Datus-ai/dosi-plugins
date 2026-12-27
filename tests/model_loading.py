@@ -162,6 +162,26 @@ class Loading(Project):
         rule.unlink()
         self.assertQuiet(self.hook(after=True))
 
+    def test_a_changed_decision_is_not_blamed_for_another(self):
+        self.write("decisions/lost/definition.decision", "decision lost for orders\n  if gone() > 1 then A\n  else B\n")
+        rule = self.write("decisions/size/definition.decision", "decision size for orders\n  if revenue() > 1 then A\n  else B\n")
+        self.assertIn("lost", self.hook().stdout)
+        rule.write_text(rule.read_text().replace("> 1", "> 2"))
+        self.assertQuiet(self.hook(after=True))
+        rule.write_text(rule.read_text().replace("revenue", "gone"))
+        result = self.hook(after=True)
+        self.assertEqual((result.returncode, "decision size" in result.stderr, "decision lost" in result.stderr),
+                         (2, True, False), result.stderr)
+        # One that cannot be read is named by the message, and is told each time it changes.
+        for text in ("if then", "if  then"):
+            rule.write_text(f"decision size for orders\n  {text}\n")
+            self.assertIn("decision_parse", self.hook(after=True).stderr)
+
+    def test_a_model_outside_the_folders_of_data_sources_is_not_rewritten_either(self):
+        self.model.rename(self.model.parent.parent / "sales.yaml")
+        self.assertQuiet(self.hook())
+        self.assertEqual((self.project / "subject/semantic_models/sales.yaml").read_text(), HISTORICAL)
+
 
 class Moving(Project):
     def setUp(self):
@@ -251,15 +271,49 @@ class Moving(Project):
         self.assertEqual(report["conflicts"], ["subject/semantic_models/local/shop.yml"])
         self.assertEqual(self.files(), before)
 
-    def test_a_hub_file_keeps_its_bytes_and_the_lock_follows_it(self):
+    def test_only_move_writes(self):
+        before = self.files()
+        for args in (("--layout", "--move"), ("--layout", "--mo"), ("--layout", "--to", "local", "--mov")):
+            self.assertEqual(self.run_it(ROOT / "bin/dosi-upgrade", *args).returncode, 2)
+        self.assertEqual(self.files(), before)
+
+    def test_nothing_moves_while_dosi_is_being_installed(self):
+        self.env.update(DOSI_DEV_BIN_DIR=str(self.project / "none"), PATH="/usr/bin:/bin")
+        for step in ("--layout", "--move"):
+            self.assertIn("dosi_installing", self.upgrade(step, "--to", "local", code="dosi_installing", status=3)["code"])
+        self.assertFalse((self.project / "subject").exists())
+
+    def hub(self):
         self.model.unlink()
         pulled = self.write("dosi/models/pulled.yml", HISTORICAL)
         entry = {"modelUid": "m", "modelPath": "a/pulled", "baseCommit": "0" * 40,
                  "contentHash": "sha256:" + hashlib.sha256(pulled.read_bytes()).hexdigest()}
-        lock = self.write(".datus/semantichub.lock", json.dumps({"version": 1, "models": {"dosi/models/pulled.yml": entry}}))
+        return self.write(".datus/semantichub.lock", json.dumps({"version": 1, "models": {"dosi/models/pulled.yml": entry}})), entry
+
+    def test_a_lock_that_cannot_be_saved_leaves_everything_as_it_was(self):
+        lock, entry = self.hub()
+        before = self.files()
+        lock.parent.chmod(0o555)
+        self.upgrade("--move", code="move_failed", status=3)
+        lock.parent.chmod(0o755)
+        self.assertEqual(self.files(), before)
+        # Nor may the lock lose what it says of a file that is not there now.
+        other = {**entry, "modelUid": "other"}
+        locked = json.loads(lock.read_text())
+        lock.write_text(json.dumps({"version": 1, "models": {**locked["models"], "subject/semantic_models/local/pulled.yml": other}}))
+        before = self.files()
+        self.assertIn("already names", self.upgrade("--move", code="move_failed", status=3)["message"])
+        self.assertEqual(self.files(), before)
+        lock.write_text(json.dumps(locked))
+        self.assertTrue(self.upgrade("--move")["moved"])
+        self.assertEqual(json.loads(lock.read_text())["models"], {"subject/semantic_models/local/pulled.yml": entry})
+
+    def test_a_hub_file_keeps_its_bytes_and_the_lock_follows_it(self):
+        lock, entry = self.hub()
         self.upgrade("--move")
         self.assertEqual((self.project / "subject/semantic_models/local/pulled.yml").read_text(), HISTORICAL)
         self.assertEqual(json.loads(lock.read_text())["models"], {"subject/semantic_models/local/pulled.yml": entry})
+        self.upgrade("--layout", code="nothing_to_move")
 
 
 if __name__ == "__main__":

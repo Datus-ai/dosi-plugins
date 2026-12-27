@@ -29,8 +29,7 @@ DOSI_LIB_ROOT=$(dirname -- "$self_dir")
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
 case "${1:-}" in
-  --layout) shift; exec python3 "$DOSI_LIB_ROOT/hooks/move-project.py" "$@" ;;
-  --move) exec python3 "$DOSI_LIB_ROOT/hooks/move-project.py" "$@" ;;
+  --layout|--move) exec python3 "$DOSI_LIB_ROOT/hooks/move-project.py" "$@" ;;
 esac
 
 check=0

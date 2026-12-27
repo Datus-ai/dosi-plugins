@@ -2,7 +2,7 @@
 """Copy a project's files from the folder an earlier version of this plugin kept
 them in to the folders of hooks/lib.sh. `dosi-upgrade` runs it.
 
-    move-project.py            what would be copied where; changes nothing
+    move-project.py --layout   what would be copied where; changes nothing
     move-project.py --move     copy it
         --to NAME              the data source of the models
         --to FILE=NAME         of one model file (repeatable)
@@ -12,7 +12,8 @@ The originals stay, and no file is overwritten. A model in an older format is
 copied in the current one, except one the Semantic Hub lock names: its bytes
 must stay, and the lock is told its new path. Prints a JSON report. Exit 0 when
 that is all there is to say, 4 when the user has something to choose first
-(JSON `code`).
+(JSON `code`). While dosi is being installed nothing is copied: the output and
+exit code 3 are then those of the dosi command.
 """
 import argparse
 import importlib.util
@@ -35,10 +36,16 @@ OLD = Path(model_state.LAYOUT["old"])
 DOSI = str(HOOKS.parent / "bin/dosi")
 
 
+class NoDosi(Exception):
+    """The dosi command has no dosi to run yet; what it said."""
+
+
 def connections(project):
     """The names of the project's connections, and of the one its model ran on."""
     proc = subprocess.run([DOSI, "connection", "list", "--format", "json"], cwd=project,
                           env=model_state.plain_env(), capture_output=True, text=True, timeout=50)
+    if proc.returncode == 3:
+        raise NoDosi(proc.stdout)
     try:
         listed = json.loads(proc.stdout)
         names = [c["name"] for c in listed]
@@ -58,6 +65,8 @@ def plan(project, stage, chosen):
     """What goes where, with the new files written under `stage`."""
     old, tracked = project / OLD, model_state.tracked(project)
     names, default = connections(project)
+    # Also once the lock has followed a file to its new place.
+    pulled = {path.read_bytes() for path in tracked if path.is_file()}
     moves, undecided = [], []
 
     def put(source, target, data):
@@ -76,8 +85,8 @@ def plan(project, stage, chosen):
             continue
         if not re.fullmatch(r"\w[\w.-]*", source):
             raise ValueError(f"{source!r} cannot be the name of a folder")
-        data, kept = path.read_bytes(), path in tracked
-        if not kept:
+        data = path.read_bytes()
+        if data not in pulled:
             with tempfile.TemporaryDirectory() as tmp:
                 copy = Path(tmp) / path.name
                 copy.write_bytes(data)
@@ -86,7 +95,7 @@ def plan(project, stage, chosen):
                 data = copy.read_bytes()
         file = path.name if path != main else name_of(data.decode()) + ".yml"
         put(path, MODELS / source / file, data)
-        if kept:
+        if path in tracked:
             moves[-1]["tracked"] = True
         if path == main:
             model_at = MODELS / source / file
@@ -114,7 +123,10 @@ def plan(project, stage, chosen):
 
 
 def write(project, stage, moves):
-    """Every file or none: a target another program wrote meanwhile stops it."""
+    """Every file, and the Hub lock that names some of them, or nothing: a target
+    another program wrote meanwhile stops it, and so does a lock that cannot be
+    saved."""
+    tracked = {move["from"]: move["to"] for move in moves if move.get("tracked")}
     written = []
     try:
         for move in moves:
@@ -123,23 +135,33 @@ def write(project, stage, moves):
             with path.open("xb") as file:
                 written.append(path)
                 file.write((stage / move["to"]).read_bytes())
-    except OSError:
+        if tracked:
+            follow(project, tracked)
+    except BaseException:
         for path in written:
             path.unlink()
         raise
-    tracked = {move["from"]: move["to"] for move in moves if move.get("tracked")}
-    if tracked:
-        sys.path.insert(0, str(HOOKS.parent / "skills/datus-semantichub/scripts"))
-        from transfer import locked_models, safe, save
-        os.chdir(project)
-        with locked_models() as state:
-            state["models"] = {tracked.get(name, name): entry for name, entry in state["models"].items()}
-            save(safe(".datus/semantichub.lock", True), state)
+
+
+def follow(project, tracked):
+    """Name the new paths in the Hub lock."""
+    sys.path.insert(0, str(HOOKS.parent / "skills/datus-semantichub/scripts"))
+    from transfer import locked_models, safe, save
+    os.chdir(project)
+    with locked_models() as state:
+        if named := sorted(set(tracked.values()) & state["models"].keys()):
+            raise ValueError(f"the Semantic Hub lock already names {', '.join(named)}")
+        state["models"] = {tracked.get(name, name): entry for name, entry in state["models"].items()}
+        save(safe(".datus/semantichub.lock", True), state)
 
 
 def main():
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--move", action="store_true")
+    # No abbreviations: the permission hook knows --move by its whole name.
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter,
+                                     allow_abbrev=False)
+    step = parser.add_mutually_exclusive_group(required=True)
+    step.add_argument("--layout", action="store_true")
+    step.add_argument("--move", action="store_true")
     parser.add_argument("--add", action="store_true")
     parser.add_argument("--to", action="append", default=[])
     args = parser.parse_args()
@@ -182,6 +204,9 @@ def main():
 if __name__ == "__main__":
     try:
         sys.exit(main())
+    except NoDosi as said:
+        print(str(said).strip())
+        sys.exit(3)
     except (OSError, ValueError, subprocess.SubprocessError) as exc:
         print(json.dumps({"code": "move_failed", "message": str(exc)}, ensure_ascii=False))
         sys.exit(3)

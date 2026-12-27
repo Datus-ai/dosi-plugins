@@ -1,8 +1,7 @@
 #!/usr/bin/env python3
 """Validate a project's models, ontologies and decisions, and tell what changed.
 
-`dosi validate` reads a whole project without rewriting a file, so one call
-answers for everything in it.
+One `dosi validate` answers for everything in the project, and rewrites no file.
 
 When a session starts (no arguments), the project is validated and the state of
 its files remembered. What the agent should know is printed: the errors there
@@ -21,6 +20,7 @@ import hashlib
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 import sys
 import tempfile
@@ -73,6 +73,15 @@ def old_folder(project):
             "the dosi-upgrade skill.")
 
 
+def deciders(project, rule):
+    """The files an error of `dosi validate` about a decision is of: the one that
+    declares it, or for one that cannot be read, the one the message names."""
+    message = rule["error"]["message"]
+    declares = re.compile(rf"^\s*decision\s+{re.escape(rule['name'])}\b", re.M)
+    return [name for path in decisions(project) for name in [os.path.relpath(path, project)]
+            if name in message or declares.search(re.sub(r"#.*", "", path.read_text(errors="replace")))]
+
+
 def signature(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
@@ -85,13 +94,11 @@ def plain_env():
 
 def problems(project, dosi=ROOT / "bin/dosi"):
     """The errors of the project, each with the files it is of; None while dosi
-    is being installed. A decision's error is of every decision: one that
-    cannot be read keeps all of them from being used."""
-    rules = decisions(project)
+    is being installed. No file is rewritten."""
     if not any(p.is_relative_to(project / MODELS) for p in documents(project)):
         return []
-    args = ["--model", str(project / MODELS), *(["--decisions", str(project / DECISIONS)] if rules else [])]
-    proc = subprocess.run([str(dosi), "validate", *args, "--format", "json"],
+    args = ["--model", str(project / MODELS), *(["--decisions", str(project / DECISIONS)] if decisions(project) else [])]
+    proc = subprocess.run([str(dosi), "validate", *args, "--no-migrate", "--format", "json"],
                           cwd=project, env=plain_env(), capture_output=True, text=True, timeout=50)
     if proc.returncode == 3:
         return None
@@ -114,7 +121,7 @@ def problems(project, dosi=ROOT / "bin/dosi"):
                 found.append({"files": files, "text": text})
     for rule in report.get("decisions", []):
         if not rule["valid"]:
-            found.append({"files": [os.path.relpath(p, project) for p in rules],
+            found.append({"files": deciders(project, rule),
                           "text": f"decision {rule['name']}: {rule['error']['code']}: {rule['error']['message']}"})
     # A report of another shape: the whole of it rather than nothing.
     found = found or [{"files": [], "text": proc.stdout.strip()[:4000]}]
