@@ -22,10 +22,10 @@ already has, set up so that it logs in by itself.
 ## Which command
 
 The command the user named in this conversation, or the one saved in
-`dosi/build/client.txt`, or, for a user the user said has no password, the
+`.dosi/build/client.txt`, or, for a user the user said has no password, the
 plain command below. Otherwise ask once (question tool), the line for the
 connection's type below first, and save the answer, the command only, to
-`dosi/build/client.txt` with the file editor.
+`.dosi/build/client.txt` with the file editor.
 
 | Warehouse | Command that logs in by itself | The user sets it up once, in their own terminal |
 |---|---|---|
@@ -43,15 +43,16 @@ The user has no such client and does not want one: say what that leaves
 out (seeing columns and values, checking against reference numbers) and go
 on from the SQL files and documents. A column you could not see is not
 invented: it comes from the SQL that reads it, or you ask. Once a dataset
-names its columns, dosi itself shows rows of it (`select` with a `limit`).
+names its columns, dosi itself lists rows of it.
 
 Tell the user how to set the client up in one short block, for them to type
 in their own terminal (in Claude Code, prefixed with `!`); the client asks
 for the password itself, so it never passes through this conversation.
 
-## Reference numbers for dosi-reconcile
+## Reference numbers
 
-Write the reference query's rows to a file under `dosi/build/` with a
-header line: `mysql -B … > dosi/build/ref.tsv`, `psql --csv … >
-dosi/build/ref.csv`, and so on. `dosi-reconcile --reference` reads `.tsv`,
-`.csv` or a `.json` array of objects.
+How to compare a model with a report or a stored table is in dosi's guide (`dosi
+skill show dosi-modeling/from-sql`). Where it asks for a query on the
+warehouse, use the command above. Rows for a comparison by script go to a file
+in `.dosi/build/` with a header line: `mysql -B … > .dosi/build/ref.tsv`, `psql
+--csv … > .dosi/build/ref.csv`, and so on.

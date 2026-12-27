@@ -4,22 +4,65 @@
     dosi-check-mcp deploy/mcp.json
 
 Starts each dosi-server the file names, from the current directory, as an
-agent with the file would, and asks whether it could decide: the model loads,
-each decision finds what it reads in it, its Python functions may run, and a
-connection has all it needs. It decides nothing, asks the warehouse nothing
-and leaves no log. Exits non-zero when something is missing.
+agent with the file would, and asks whether it could decide: it offers the tool,
+its models load, each decision finds what it reads in them, and its Python
+functions may run. It decides nothing, asks the warehouse nothing and leaves no
+log. Whether the warehouse answers is for `dosi connection test <name>`. Exits
+non-zero when something is missing.
 """
 import json
 import os
+from pathlib import Path
+import re
+import shutil
 import subprocess
 import sys
 import threading
 
 
-def ask(server):
-    """What a client learns from the server: its connections, its decisions as it describes them, and what keeps it from deciding."""
-    env = {k: v for k, v in os.environ.items() if not k.startswith("DOSI_")}
-    process = subprocess.Popen([server["command"], *server.get("args", [])], env={**env, **server.get("env", {})},
+def option(server, name):
+    """What the server is given for --<name>, in its arguments or its environment."""
+    args = server.get("args", [])
+    for i, arg in enumerate(args):
+        if arg == f"--{name}" and i + 1 < len(args):
+            return args[i + 1]
+        if arg.startswith(f"--{name}="):
+            return arg.partition("=")[2]
+    return server.get("env", {}).get(f"DOSI_{name.upper()}")
+
+
+def decisions_of(server):
+    """Each decision of the server's files by name, and whether its file uses Python functions."""
+    given = option(server, "decisions")
+    if not given:
+        return {}
+    where = Path(given)
+    files = [where] if where.is_file() else [*where.glob("*.decision"), *where.glob("*/*.decision")]
+    found = {}
+    for file in sorted(files):
+        text = re.sub(r"#.*", "", file.read_text())
+        for name in re.findall(r"^\s*decision\s+(\w+)", text, re.M):
+            found[name] = bool(re.search(r"\buse\s+python\b", text))
+    return found
+
+
+def validate(server, env):
+    """What `dosi validate` finds in the server's models and decisions: the
+    tools say of a decision only when it runs that a metric is missing."""
+    path = shutil.which(server["command"], path=env.get("PATH"))
+    dosi = Path(path).with_name("dosi")
+    named = [(f"--{name}", option(server, name)) for name in ("model", "ontology", "mapping", "decisions")]
+    done = subprocess.run([str(dosi), "validate", *(part for pair in named if pair[1] for part in pair)],
+                          env=env, capture_output=True, text=True, timeout=60)
+    said = (done.stdout + done.stderr).strip().replace("\n", "\n    ")
+    return [f"dosi validate: {said}"] if done.returncode else []
+
+
+def ask(server, decisions):
+    """What keeps the server from deciding. A call is judged by isError alone;
+    its text is for people."""
+    env = {**{k: v for k, v in os.environ.items() if not k.startswith("DOSI_")}, **server.get("env", {})}
+    process = subprocess.Popen([server["command"], *server.get("args", [])], env=env,
                                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     timer = threading.Timer(30, process.kill)
     timer.start()
@@ -36,47 +79,27 @@ def ask(server):
                 return reply["result"]
         raise OSError(process.stderr.read().strip() or "the server ended without an answer")
 
-    def tool(name, /, **arguments):
-        """The tool's answer, or None after noting its error."""
-        result = call(name + str(arguments), "tools/call", {"name": name, "arguments": arguments})
-        text = result["content"][0]["text"]
-        if not result.get("isError"):
-            return json.loads(text)
-        try:
-            error = json.loads(text)["error"]
-            text = f"{error['code']}: {error['message']}"
-        except (ValueError, KeyError, TypeError):
-            pass
-        problems.append(f"{name}: {text}")
-
     problems = []
-
     try:
         call(1, "initialize", {"protocolVersion": "2025-06-18", "capabilities": {}, "clientInfo": {"name": "dosi-check-mcp", "version": "1"}})
         send({"method": "notifications/initialized"})
-        tools = [t["name"] for t in call(2, "tools/list", {})["tools"]]
-        if "run_decision" not in tools:
+        if "run_decision" not in [tool["name"] for tool in call(2, "tools/list", {})["tools"]] or not decisions:
             problems.append("it offers no decision to run (--decisions?)")
-        tool("list_metrics")
-        listed = tool("list_decisions") or [] if "list_decisions" in tools else []
-        described = [d for d in (tool("describe_decision", name=d["name"]) for d in listed) if d]
-        programs = "--allow-program" in server.get("args", []) or env_says_yes(server.get("env", {}).get("DOSI_ALLOW_PROGRAM"))
-        for decision in described:
-            unread = [r["read"] for r in decision["reads"]["metrics"] if "query" not in r]
-            if unread and not any(p.startswith("list_metrics") for p in problems):
-                problems.append(f"{decision['name']} reads what the model does not have: {', '.join(unread)}")
-            if decision["programs"] and not programs:
-                problems.append(f"{decision['name']} calls Python functions, which this server refuses (--allow-program)")
-        connections = tool("list_connections") or []
-        if not any(c.get("status") == "ready" for c in connections):
-            problems.append("no connection is ready")
-        return connections, described, problems
+        result = call(3, "tools/call", {"name": "list_metrics", "arguments": {}})
+        if result.get("isError"):
+            problems.append("list_metrics: " + result["content"][0]["text"].replace("\n", "\n    "))
+        else:
+            problems += validate(server, env)
+        programs = "--allow-program" in server.get("args", []) or says_yes(server.get("env", {}).get("DOSI_ALLOW_PROGRAM"))
+        problems += [f"{name} calls Python functions, which this server refuses (--allow-program)"
+                     for name, uses in decisions.items() if uses and not programs]
+        return problems
     finally:
         timer.cancel()
         process.kill()
 
 
-def env_says_yes(value):
+def says_yes(value):
     return (value or "").lower() not in ("", "0", "n", "no", "f", "false", "off")
 
 
@@ -91,8 +114,9 @@ def main():
             print(f"{name}: not a dosi-server, not started")
             continue
         try:
-            connections, decisions, problems = ask(server)
-        except (OSError, KeyError, ValueError) as error:
+            decisions = decisions_of(server)
+            problems = ask(server, decisions)
+        except (OSError, KeyError, ValueError, subprocess.SubprocessError) as error:
             print(f"{name}: does not start: {error}")
             failed = True
             continue
@@ -100,12 +124,8 @@ def main():
         print(f"{name}: {'starts, but cannot decide yet' if problems else 'ready'}")
         for problem in problems:
             print(f"  - {problem}")
-        for decision in decisions:
-            functions = f" (runs {', '.join(decision['programs'])})" if decision["programs"] else ""
-            print(f"  decision: {decision['name']}{functions}")
-        for connection in connections:
-            missing = f", set {', '.join(connection['missing_env'])}" if connection.get("missing_env") else ""
-            print(f"  connection: {connection.get('name')}: {connection.get('status')}{missing}")
+        for decision, uses in decisions.items():
+            print(f"  decision: {decision}{' (runs Python functions)' if uses else ''}")
     sys.exit(failed)
 
 

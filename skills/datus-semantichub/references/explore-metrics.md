@@ -122,8 +122,9 @@ A decision to add a metric does not authorize an upload or MR submission.
    infer a data source from a name or fetch every metric to fill gaps.
 3. Call get_metric only for selected definitions, using metricPath. Ask
    the user to choose if the path and data source are ambiguous.
-   Explain calculation, including derive,
-   window ordering and partition rules, separately from declared expressions.
+   Explain the calculation, including the metrics it reads and what a ranking
+   or running value is ordered and restarted by, separately from declared
+   expressions.
    State uncertainty for partial definitions. A metric-only grant can hide
    the parent, siblings and dependencies. Never try to reconstruct them.
 4. Use get_metric_lineage for same-file upstream edges. Empty edges do not

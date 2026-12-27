@@ -23,7 +23,7 @@ class Preflight(unittest.TestCase):
         os.chdir(repo)
         self.config = self.home / "datus_host"
         self.args = dict(operation="pull", server=transfer.PUBLIC + "/mcp", userId="u",
-                         scopes=["context.read", "hub.read", "hub.export"], localPath="dosi/models/test.yml")
+                         scopes=["context.read", "hub.read", "hub.export"], localPath="subject/semantic_models/dw/test.yml")
         for item in (patch.dict(os.environ, HOME=str(self.home), PATH="/usr/bin", clear=True),
                      patch("transfer.CONFIG", self.config), patch("http.client.HTTPSConnection")):
             self.client = item.start()

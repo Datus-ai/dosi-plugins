@@ -10,8 +10,8 @@ that would otherwise change unrelated content.
 
 Before a change that could affect consumers, use
 `dosi --model <file> lineage dump` to trace direct and indirect dependents.
-Check named references in derived and window metrics, level of detail
-expressions, mappings and decisions. Review relevant local reports or
+Check named references in other metrics, stored tables, the mappings of an
+ontology and decisions. Review relevant local reports or
 queries when available. An upstream view alone cannot show who uses the
 metric. State what you could check and what remains unknown.
 
@@ -38,9 +38,8 @@ does not cover it.
 
 ## Verify the result
 
-Regenerate affected derived expressions using the selected file. If other
-expressions were already out of date, isolate the requested changes before
-applying a file-wide rewrite. Validate again and inspect the diff against
+Validate again, renew what dosi says the change made out of date, and nothing
+that was out of date before. Inspect the diff against
 the starting state. Keep unrelated edits intact and flag separate repairs.
 
 Compare affected outputs using the same connection, period, filters and

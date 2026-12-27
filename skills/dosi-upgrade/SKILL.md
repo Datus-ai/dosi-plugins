@@ -1,9 +1,12 @@
 ---
 name: dosi-upgrade
-description: Check or update the dosi engine this plugin runs. Use when the user asks which dosi version is installed, whether there is a newer one, or to upgrade or update dosi.
+description: Check or update the dosi engine this plugin runs, and move a project's files out of the dosi/ folder an earlier version of the plugin kept them in. Use when the user asks which dosi version is installed, whether there is a newer one, or to upgrade or update dosi, or when a project has models only in dosi/.
 allowed-tools:
-  - Bash(dosi-upgrade *)
   - Bash(dosi-upgrade)
+  - Bash(dosi-upgrade --check)
+  - Bash(dosi-upgrade --force)
+  - Bash(dosi-upgrade --layout *)
+  - Bash(dosi-upgrade --layout)
 ---
 
 # Check and update dosi
@@ -35,13 +38,49 @@ file.
 - `dev_build`: this machine runs a development build on purpose
   (`DOSI_DEV_BIN_DIR`). Say so and change nothing.
 
+## Files in the old folder
+
+Earlier versions of this plugin kept a project's files in `dosi/`. Now they are
+where Datus keeps them too, with a folder for each data source, and nothing
+reads the old folder.
+
+1. `dosi-upgrade --layout` says what would go where, and changes nothing:
+   `moves` (each `from` and `to`), `stays` (what no longer has a place, such as
+   scratch files), and `errors` (what dosi would find wrong afterwards).
+2. Settle what its `code` asks for:
+   - `choose_data_source`: which connection the models in
+     `choose_data_source_for` belong to. `data_sources` has the names; ask the
+     user, then add `--to <file>=<name>` for each, or `--to <name>` for all.
+     Without a connection, take the name the connection will get.
+   - `both_have_files`: the new folders have files already (`there_already`).
+     Let the user choose: leave the old ones where they are, which changes
+     nothing; or add them to the new ones (`--add`). Tell them first what
+     `errors` says the two would disagree on, such as a metric both define.
+   - `target_exists`: a file named in `conflicts` is there already and differs.
+     Nothing is overwritten. Ask which one the user wants to keep, and let them
+     rename or remove the other.
+   - `nothing_to_move`: say so.
+3. Show the user the list, as "from → to", and ask whether to go on. Then run
+   `dosi-upgrade --move` with the same options.
+4. Say in two lines what moved. The originals are still in `dosi/`: offer to
+   remove them once the user has seen that everything works, and to commit the
+   new files. Do either only when they agree. A script, a schedule or an MCP
+   configuration of theirs that names an old path has to change; look for them
+   (`grep -rn "dosi/" .`) and say which.
+5. Mend what `errors` names, as after any edit, and go back to what the user
+   asked.
+
+Models pulled from Semantic Hub keep their bytes, and the Hub lock follows them.
+
 ## Model files in an older format
 
 A newer dosi can use a newer Apache Ossie format (dosi 0.2.2 and older write
 0.2, later ones 0.3). It rewrites an old file the first time it loads it, and
 the older dosi cannot read the result. So `dosi-upgrade` takes the project's
 files through it before it switches: check without changing anything, back
-up, rewrite. Do not run those steps by hand.
+up, rewrite. Do not run those steps by hand. A single file that came later in
+the older format is read as it is; before you edit it, rewrite it with `dosi
+validate --model <file>`, except one the Semantic Hub lock names.
 
 **`models_need_fixes`**: nothing changed, the old dosi still runs. Fix what
 `models.errors` names in the model files, keeping what each metric means;
@@ -70,5 +109,5 @@ needed to keep them in the old format.
 
 Other projects on this machine use the same dosi. Their files are rewritten
 when dosi first loads them there, without this check or a backup: tell the
-user to commit those first. Hub snapshots in `dosi/models/` are not touched
+user to commit those first. Files the Semantic Hub lock names are not touched
 by the upgrade either.

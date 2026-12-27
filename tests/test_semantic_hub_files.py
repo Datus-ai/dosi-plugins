@@ -37,7 +37,7 @@ class LocalHub(unittest.TestCase):
         config.start()
         self.addCleanup(config.stop)
         self.args = dict(server=transfer.PUBLIC + "/mcp", userId="alice", modelUid="m",
-                         modelPath="models/sales", localPath="dosi/models/sales.yml", transferId="permit")
+                         modelPath="models/sales", localPath="subject/semantic_models/dw/sales.yml", transferId="permit")
         self.source = "# 销售\r\nname: sales\r\n".encode()
         self.conn = Mock()
         service = patch("http.client.HTTPSConnection", return_value=self.conn)
@@ -57,13 +57,14 @@ class LocalHub(unittest.TestCase):
         return dict(args, **item)
 
     def test_pull_preserves_bytes_locks_and_user_changes(self):
-        Path("dosi").mkdir()
-        Path("dosi/model.yaml").write_text("legacy")
+        beside = Path("subject/semantic_models/dw/local.yml")
+        beside.parent.mkdir(parents=True)
+        beside.write_text("local")
         args = self.ticket(self.source, snapshotCommit="a"*40)
         pull(args)
         path = safe(args["localPath"])
         self.assertEqual(path.read_bytes(), self.source)
-        self.assertEqual(Path("dosi/model.yaml").read_text(), "legacy")
+        self.assertEqual(beside.read_text(), "local")
         self.assertEqual(status(args)["state"], "clean")
         self.assertNotIn("alice", Path(".datus/semantichub.lock").read_text())
         with self.assertRaises(ValueError):
@@ -135,7 +136,7 @@ class LocalHub(unittest.TestCase):
 
     def test_confirm_move_rereads_after_concurrent_pull(self):
         pull(self.ticket(self.source, snapshotCommit="a"*40))
-        moved = "dosi/models/moved.yml"
+        moved = "subject/semantic_models/dw/moved.yml"
         safe(self.args["localPath"]).rename(safe(moved))
         args = dict(self.args, localPath=moved, confirmMove=True)
         with transfer.locked_models() as state:

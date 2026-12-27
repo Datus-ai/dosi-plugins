@@ -17,7 +17,7 @@ Omit it when submitting a new model before its first merge.
   "server": "https://studio.example.org/mcp",
   "userId": "<current user ID>",
   "scopes": ["context.read", "hub.read", "hub.export", "hub.mr.write"],
-  "localPath": "dosi/models/orders.yml",
+  "localPath": "subject/semantic_models/sales_dw/orders.yml",
   "modelUid": "<tracked model UID>"
 }
 ```

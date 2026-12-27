@@ -8,13 +8,18 @@ permission and hub.export. Prefer verified and certified heads. Unverified
 and deprecated models are for explicitly requested repair with edit rights.
 Never pull archived models or tombstones.
 
-1. Choose dosi/models/<model_name>.yml for each new file, even for one file.
-   Use a safe basename from the authorized model. Ask for a safe relative
-   YAML name on collision or invalid names. Use status.py with modelUid,
+1. Choose subject/semantic_models/<data source>/<model_name>.yml for each new
+   file. The data source is the local connection the model is queried on
+   (`dosi connection list`): take the one named like the model's data source in
+   the Hub. When none is, ask the user which connection it is, or what to name
+   the one they will add. Use a safe basename from the authorized model. Ask for
+   a safe relative YAML name on collision or invalid names. A file in the old
+   dosi/models/ folder moves with **dosi-upgrade**, which keeps its bytes and
+   the lock. Use status.py with modelUid,
    upstreamCommit and upstreamHash. Follow tracked_elsewhere to the existing
    path. For confirmed moves, move the unchanged original first, then use
    confirmMove=true. Do not duplicate models, relocate them for a database
-   change or claim untracked files, including dosi/model.yaml.
+   change or claim untracked files.
 2. Run transfer.py with direction download. Pass only challenge, modelPath,
    commit and expectedHeadCommit to prepare_semantic_model_download. Both commits
    equal the observed head unless the user chose a specific historical

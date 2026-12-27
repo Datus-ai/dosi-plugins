@@ -8,8 +8,8 @@ Write only what the user told you. A secret goes in as a `${VAR}` placeholder
 that the user then fills: either they replace it in this file with the value
 (the file is git-ignored; a literal password is fine there), or they add
 `VAR=value` to `~/.config/dosi/secrets.env`. dosi reads both on every call, so
-nothing needs a restart. An unfilled placeholder fails with `missing_env`
-naming it. Never ask for the value in the chat.
+nothing needs a restart. An error names a placeholder that is not filled in.
+Never ask for the value in the chat.
 
 ## Snowflake (key-pair; recommended)
 

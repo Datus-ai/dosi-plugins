@@ -1,10 +1,9 @@
 ---
 name: dosi-connect
-description: Connect dosi to the user's data — a warehouse (Snowflake, BigQuery, Databricks, Postgres, MySQL, ClickHouse, Trino, …) or local files. Use when the user asks to connect, switch or fix a database connection, when a data question arrives and no connection exists yet, or when dosi reports missing_env, auth_failed, unsupported_auth, network_blocked or connection_not_found.
+description: Connect dosi to the user's data — a warehouse (Snowflake, BigQuery, Databricks, Postgres, MySQL, ClickHouse, Trino, …) or local files. Use when the user asks to connect, switch or fix a database connection, when a data question arrives and no connection exists yet, or when dosi reports that a connection is missing, lacks a secret, is refused by the warehouse or cannot be reached.
 allowed-tools:
   - Bash(dosi *)
   - Bash(test *)
-  - mcp__plugin_dosi_dosi__list_connections
 ---
 
 # Connect dosi to data
@@ -27,7 +26,7 @@ instructions.
   Check only that they exist. dosi reads them.
 - Never ask for a password, token or key in the chat. If the user pastes
   one anyway, write it into the entry and never repeat it.
-- Never probe for a password (`echo $X`, `env | grep`): `list_connections`
+- Never probe for a password (`echo $X`, `env | grep`): `dosi connection list`
   says what is missing.
 - Never write `~/.config/dosi/secrets.env` or a shell profile yourself; tell
   the user what to put where.
@@ -46,9 +45,14 @@ find . -maxdepth 1 \( -name dbt_project.yml -o -name profiles.yml -o -name .env 
 ```
 
 When `dosi-connections.yaml` exists, list its connections
-(`list_connections`, or `dosi connection list --format json`): names,
-types, the default, and the variables each still needs. Use a ready one
-that fits rather than adding a duplicate.
+(`dosi connection list --format json`): names, types, the default, and the
+variables each still needs. Use a ready one that fits rather than adding a
+duplicate.
+
+**A connection is named after the folder its models are in.** When the project
+has models for a data source without a connection, give the new one that name.
+For a new data source, take a short name the user would use: its models get a
+folder of the same name.
 
 For a pulled model, keep the selected `localPath` throughout setup. If you
 only have a Semantic Hub binding, ask for the missing non-secret warehouse
@@ -60,8 +64,8 @@ pending query while waiting for local access.
 **dbt or Cube config** → `dosi migrate conf --from dbt --format json` (or
 `--from cube`). dosi writes `./dosi-connections.yaml`, git-ignores it, and
 lists each connection by name and status. One `ok` → use it; several → ask
-which, the `default: true` one first; `unsupported` → explain from `code`
-and `reason` and offer the others.
+which, the `default: true` one first; `unsupported` → explain from `reason`
+and offer the others.
 
 **Local files** (`.duckdb`, `.sqlite`) → no question:
 
@@ -109,25 +113,21 @@ and runs `SELECT 1`; it re-reads the file every time, so no restart is
 needed.
 
 - Success → one line: connected to `<name>` (`<dialect>`).
-- Failure → three lines from the error's `code`
+- Failure → three lines from what the error says
   ([references/errors.md](references/errors.md)): what happened, why, one
   next step.
-  - `missing_env` → the password is not filled in yet: repeat where it goes,
-    end your turn, test again when the user says it is done.
-  - `auth_failed` → the user checks the user name and password.
-  - `network_blocked` → the host is unreachable from here (VPN, proxy, or
-    the agent's sandbox). When `list_connections` says the connection is
-    `ready` and the agent runs shell commands in a sandbox (Codex), dosi's
-    MCP tools run outside it. Use them only if they load the selected model.
-    For a pulled file, keep using the CLI with `--model` and ask for network
-    access if needed.
+  - The password is not filled in yet: repeat where it goes, end your turn,
+    test again when the user says it is done.
+  - The host is unreachable from here: a VPN, a proxy, or the agent's sandbox.
+    Where the agent runs shell commands in a sandbox (Codex), dosi's MCP tools
+    run outside it: use them, or ask for network access.
   - Never retry the same thing unchanged.
 
 ## Changing an existing connection
 
-You cannot read the file, so you cannot edit it. Name the connection from
-`list_connections`, tell the user which line to change and to what, and
-end your turn. When they are done, test again and report only what the
+You cannot read the file, so you cannot edit it. Name the connection as
+`dosi connection list` has it, tell the user which line to change and to what,
+and end your turn. When they are done, test again and report only what the
 test shows.
 
 ## 4. Back to the question
@@ -135,7 +135,5 @@ test shows.
 If the user only asked to connect, end with one line suggesting the next
 step: build a semantic model, or just ask a data question.
 
-For a pending question, return to **dosi-query** with the same selected file
-and the tested connection. If no file was selected, let **dosi-query** check
-both `dosi/models/*.yml` and `dosi/model.yaml`. Use **dosi-model** to create
-a model only if neither location has one.
+For a pending question, return to **dosi-query** with the tested connection.
+Use **dosi-modeling** to create a model only if the project has none.

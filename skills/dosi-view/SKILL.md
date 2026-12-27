@@ -3,10 +3,6 @@ name: dosi-view
 description: Show how a metric is computed and where its data comes from — metric lineage (tables → datasets → metrics → derived metrics), and the ontology's concept graph when one exists. Use when the user asks "how is X calculated", "where does this number come from", "what depends on this table", or asks to see the lineage, the model or the ontology graph.
 allowed-tools:
   - Bash(dosi *)
-  - mcp__plugin_dosi_dosi__describe_metric
-  - mcp__plugin_dosi_dosi__describe_dataset
-  - mcp__plugin_dosi_dosi__describe
-  - mcp__plugin_dosi_dosi__paths
 ---
 
 # Show lineage and graphs
@@ -19,12 +15,11 @@ included.
 
 ## "How is <metric> computed?"
 
-1. `describe_metric` (CLI `dosi show metric <name> --format json`): its
-   `expr` says how it is computed from other metrics or fields.
-2. Walk upstream: `describe_metric` on each metric it reads
-   (`derive_members`, or `derive_base` for a filter or window) down to the
-   base metrics, then `describe_dataset` for each base metric's datasets
-   (the `source` is the table). Never fetch the whole graph for one metric.
+1. Look the metric up with dosi's tools (`get_metric`; without them `dosi show
+   metric <name>`): the answer says how it is computed.
+2. Walk upstream: look up each metric it reads, down to the base metrics, then
+   the datasets of those (`get_dataset`, `dosi show dataset <name>`), which
+   name their tables. Never fetch the whole graph for one metric.
 3. Answer with a small tree, the metric on top, each line with its rule in
    business terms, then one sentence on what it means:
 
@@ -38,8 +33,7 @@ included.
 
 When a dataset's source is a view and the user asks which tables a number
 comes from, name the tables the view reads, using the user's database
-client ([../dosi-model/references/warehouse-clients.md](../dosi-model/references/warehouse-clients.md)).
-To show how one query is planned: `dosi explain --metrics <m> --group-by <g>`.
+client ([warehouse-clients.md](../dosi-modeling/references/warehouse-clients.md)).
 
 ## "Show me the lineage / the graph"
 
@@ -53,14 +47,16 @@ dosi lineage view
 
 It writes a self-contained HTML page, opens it in the browser and prints
 the path. Without a display (SSH, container) use `dosi lineage view
---no-open --out dosi/build/lineage.html` and give the path. When an
+--no-open --out .dosi/build/lineage.html` and give the path. When an
 ontology exists, the same page shows the concept layer. Add `--redact-sql`
-when the page will be shared.
+when the page will be shared. The graph is of one model: in a project with
+several, name its file with `--model`, or its data source with `--datasource`
+when that has only the one.
 
-"What depends on table X?": `dosi lineage dump --out dosi/build/lineage.json`,
+"What depends on table X?": `dosi lineage dump --out .dosi/build/lineage.json`,
 then follow the edges forward from `table:<schema.table>`.
 
 ## Ontology questions
 
-Paths between two concepts → `paths` (`dosi paths --from Customer --to
-Product`). Which concepts exist → `describe`.
+Which concepts there are, and the ways from one to another: `describe_concept`
+and `find_concept_paths` (without the tools, `dosi describe` and `dosi paths`).

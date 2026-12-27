@@ -32,7 +32,7 @@ class HubSearch(unittest.TestCase):
         self.assertEqual(set(reference["similarTo"]), {"metricPath"})
 
     def test_authoring_and_submission_link_to_the_same_guide(self):
-        model = SKILLS / "dosi-model"
+        model = SKILLS / "dosi-modeling"
         for path in (
             HUB / "SKILL.md",
             model / "SKILL.md",
