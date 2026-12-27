@@ -143,8 +143,8 @@ With your own data, this is where it detects your dbt project or Cube
 
 > Build a semantic model for this data
 
-The agent reads the schema, writes `dosi/model.yaml` (Apache Ossie) and
-validates it. Expected: 3 datasets, 2 relationships and about 9 metrics.
+The agent reads the schema, writes the model in `subject/semantic_models/local/`
+(Apache Ossie) and validates it. Expected: 3 datasets, 2 relationships and about 9 metrics.
 You then get **at most three questions** about business meaning, for
 example "should revenue include cancelled orders?". Each comes with a
 recommended answer; pick one or say "use the recommendations".
@@ -170,7 +170,7 @@ on the Dosi page.
 
 > List the 10 largest orders with customer region and product category
 
-Expected: row-level results through `dosi select`, with joins chosen for
+Expected: row-level results, with joins chosen for
 you. Then try another entity question:
 
 > Which customers order the most?
@@ -182,8 +182,8 @@ so that you can ask by business concept. Say:
 
 > Build an ontology over this model.
 
-The assistant writes `dosi/ontology.yaml` and `dosi/mapping.yaml` in the
-conversation with the concepts Customer, Order and Product and their links,
+The assistant writes two files in `subject/ontology/`, in the
+conversation, with the concepts Customer, Order and Product and their links,
 validates them, and asks only if something is genuinely ambiguous. After a few
 questions across entities it may also suggest one itself.
 
@@ -229,11 +229,12 @@ The plugin draws its own interface. None of it changes what Claude reads.
 
 - **Status line**: the live state of the project, for example
   `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`. It updates after
-  every dosi command and every edit to `dosi/*.yaml`, and stays empty in a
+  every dosi command and every edit of a model or an ontology, and stays empty in a
   project with no connection and no model.
-- **`/dosi`**: the connection, the model file and whether it validates,
-  counts of datasets, metrics and dimensions, the ontology, and the next
-  step. `/dosi metrics` lists every metric with its description.
+- **`/dosi`**: the connection, the models and whether they validate,
+  counts of datasets and metrics, the ontology, and the next
+  step. `/dosi metrics` lists every metric with its description, as a tree
+  when the metrics are filed in business directories.
 - **`/dosi lineage [metric]`**: opens a lineage pane. In the terminal it
   draws a tree, either what a metric is computed from or what depends on a
   table. In Claude Code Desktop it also draws the full graph with the
@@ -248,7 +249,7 @@ The plugin draws its own interface. None of it changes what Claude reads.
 ### DeepSeek Harness: the Dosi page
 
 In the web UI, open the right sidebar and choose **Dosi**. It shows the current
-project's connections, errors in the model, and every metric and dataset with its
+project's connections, its models, errors in them, and every metric and dataset with its
 definition and where it comes from. With decisions, it draws each one as a tree
 and lets you try other parameter values; with an ontology, it lists the business
 concepts and their links. It updates when the model changes. Its **Datus Studio**
@@ -260,7 +261,9 @@ signed in, and signs in, out or with another account.
 ### Codex: read-only tools
 
 dosi's MCP tools are marked read-only, so Codex can call them without asking, in
-`codex exec` too. `/mcp` lists them.
+`codex exec` too. The exception is the one that runs a decision, which records
+each run. `/mcp` lists them. Codex gets the complete list from the start; a tool
+that needs an ontology or a decision says so while the project has none.
 
 ## Your own data
 
@@ -299,28 +302,45 @@ Code refuse to read them, add rules to `~/.claude/settings.json`:
 | [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | Discover published Subagents and Decisions, ask follow-ups and evaluate decisions |
 | `bin/datus-studio` | Set up and verify the optional Studio connection and manage host OAuth |
 | `skills/dosi-connect` | Connects to a warehouse or local file. Converts dbt / Cube settings with `dosi migrate conf`. You fill in passwords yourself, outside the chat |
-| `skills/dosi-model` | Generates and edits `dosi/model.yaml` (Apache Ossie) |
-| `skills/dosi-query` | Answers with metrics (`query`), records (`select`) and change attribution (`attribute-metrics`, `attribute-dimensions`) |
+| `skills/dosi-modeling` | Builds and changes the semantic models (Apache Ossie), and checks them against your SQL and reference numbers |
+| `skills/dosi-query` | Answers with metrics and records, or gives the SQL |
+| `skills/dosi-attribution` | Explains why a metric changed: over its formula, and over regions, products or customers |
 | `skills/dosi-view` | Shows metric lineage and the ontology graph, in the chat and as a local HTML page |
-| `skills/dosi-ontology` | Builds `dosi/ontology.yaml` and answers questions by business concept |
+| `skills/dosi-ontology` | Builds an ontology and answers questions by business concept |
 | `skills/dosi-decision` | Writes decisions over the metrics, compares their versions, puts them into production and reviews how they turned out |
-| `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask. If the release changes the model file format, it checks your files first, backs them up and shows what changed |
+| `skills/dosi-upgrade` | Says which dosi runs and installs a newer release when you ask. If the release changes the model file format, it checks your files first, backs them up and shows what changed. Also moves the files of a project out of the old `dosi/` folder |
 | `agents/dosi-modeler`, `agents/dosi-ontologist` | Run modeling or ontology building in the background, when you ask for that |
 | `hooks/` | Installs the newest dosi release, tells the agent where the project stands, validates every model edit, and lets dosi's own commands through without a prompt (Claude Code). They do nothing in projects without dosi. `register.tsx` is the Claude Code interface: status line, `/dosi`, the band, the lineage pane and result tables |
 | `bin/dosi` | Runs the dosi release the plugin installed: the newest one on first use, never one older than `DOSI_MIN_VERSION`. Say "upgrade dosi" (`bin/dosi-upgrade`) to install a newer one |
 | `bin/dosi-check-mcp` | Starts the dosi-server an MCP configuration names and says whether it could decide, or what is missing |
-| `bin/dosi-reconcile`, `bin/dosi-fill-derived` | Modeling helpers: check metrics against reference numbers cell by cell; write derived metrics' expansions from dosi |
 | `.claude-plugin/`, `.codex-plugin/`, `dsh/` | What each agent loads: the Claude Code and Codex manifests, and the DeepSeek Harness plugin with its **Dosi** page. All three share the skills and the checks above |
+
+How a query, a model, an ontology or a decision is written is not in these
+skills: they send the agent to the guides that dosi ships (`dosi skill list`),
+and dosi's tools describe themselves. So a newer dosi is enough for the agent to
+learn what is new in it.
 
 ### Files it creates in your project
 
 ```
-dosi/model.yaml          # Apache Ossie semantic model: commit it
-dosi/ontology.yaml       # only once you build an ontology: commit it
-dosi/decisions/          # only once you write a decision: the rule, its functions, its targets: commit it
-.dosi/                   # a record of every decision run, with the data it read: added to .gitignore, keep it for reviews
-dosi-connections.yaml    # generated connections; may hold secrets, so it is added to .gitignore
+subject/
+├─ semantic_models/
+│  └─ <data source>/       # named like its connection
+│     └─ <model>.yml       # Apache Ossie semantic model: commit it
+└─ ontology/               # only once you build an ontology: commit it
+decisions/
+└─ <name>/                 # only once you write a decision: the rule, its functions, its goal: commit it
+.dosi/                     # a record of every decision run, with the data it read: added to .gitignore, keep it for reviews
+dosi-connections.yaml      # generated connections; may hold secrets, so it is added to .gitignore
 ```
+
+[Datus](https://docs.datus.ai/) keeps models, ontologies and decisions in the same
+folders, so one project can be opened with either.
+
+**A project from an earlier version of this plugin** has them in `dosi/`, where
+nothing reads them any more. Open it and ask a data question, or say "move my
+dosi files": the agent shows which file goes where and copies them once you
+agree. The originals stay until you remove them.
 
 ## Troubleshooting
 

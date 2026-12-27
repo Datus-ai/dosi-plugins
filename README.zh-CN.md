@@ -132,7 +132,7 @@ curl -fsSLO https://dosi.datus.ai/orders-200k.duckdb
 
 > 给这些数据建一个语义模型
 
-智能体读取 schema，写出 `dosi/model.yaml`（Apache Ossie）并完成校验。
+智能体读取 schema，在 `subject/semantic_models/local/` 里写出模型（Apache Ossie）并完成校验。
 预期结果：3 个数据集、2 个关系、约 9 个指标。随后你会收到**最多三个**关于业务含义的问题，
 例如"销售额是否包含已取消的订单？"。每个问题都附带推荐答案；选一个，或者直接说"按推荐的来"。
 
@@ -154,7 +154,7 @@ curl -fsSLO https://dosi.datus.ai/orders-200k.duckdb
 
 > 列出金额最大的 10 个订单，带上客户地区和商品类目
 
-预期输出：通过 `dosi select` 得到的行级结果，关联关系由插件自动选择。再试一个实体类问题：
+预期输出：行级结果，关联关系由 dosi 自动选择。再试一个实体类问题：
 
 > 哪些客户下单次数最多？
 
@@ -164,7 +164,7 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 
 > 给这个模型构建一个 ontology。
 
-助手在对话里写出 `dosi/ontology.yaml` 和 `dosi/mapping.yaml`，包含 Customer、Order、Product 三个概念及其关联，
+助手在对话里写出 `subject/ontology/` 下的两个文件，包含 Customer、Order、Product 三个概念及其关联，
 完成校验，只有在确实存在歧义时才会提问。问过几个涉及多类对象的问题后，它也可能主动建议一次。
 
 ### 7. 按业务概念提问，约 20 秒
@@ -202,9 +202,9 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 插件会绘制自己的界面，这些都不会改变 Claude 读到的内容。
 
 - **状态栏**：项目的实时状态，例如 `dosi: duckdb:local · 3 datasets · 8 metrics · ontology 3`。
-  每次执行 dosi 命令、每次修改 `dosi/*.yaml` 后都会更新；项目里既没有连接也没有模型时不显示。
-- **`/dosi`**：当前连接、模型文件及其是否通过校验、数据集 / 指标 / 维度的数量、ontology，
-  以及下一步。`/dosi metrics` 列出所有指标及其说明。
+  每次执行 dosi 命令、每次修改模型或 ontology 后都会更新；项目里既没有连接也没有模型时不显示。
+- **`/dosi`**：当前连接、有哪些模型及其是否通过校验、数据集和指标的数量、ontology，
+  以及下一步。`/dosi metrics` 列出所有指标及其说明；指标归了业务目录时，按目录展示成树。
 - **`/dosi lineage [指标]`**：打开血缘面板。在终端里以树的形式展示一个指标由什么算出，
   或一张表被哪些指标依赖；在 Claude Code Desktop 中还会绘制完整的血缘图，并高亮所选路径。
   按 `h` 可同时生成 HTML 页面。
@@ -214,7 +214,7 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 
 ### DeepSeek Harness：Dosi 页面
 
-在网页界面打开右侧边栏，选 **Dosi**，可以看到当前项目的数据连接、模型里的错误，以及每个指标和数据集的定义和来源。
+在网页界面打开右侧边栏，选 **Dosi**，可以看到当前项目的数据连接、各个模型和其中的错误，以及每个指标和数据集的定义和来源。
 项目里有决策时，页面会画出决策树，还可以换参数试算；有本体时，会列出业务概念和它们之间的关系。模型改动后，页面会自动更新。
 页面的 **Datus Studio** 一栏可以[设置 Studio 地址](docs/studio-mcp.zh-CN.md#deepseek-harness)，查看当前登录的用户，以及登录、退出和切换用户。
 
@@ -222,7 +222,8 @@ ontology 写明数据背后有哪些业务对象、它们之间是什么关系�
 
 ### Codex：只读工具
 
-dosi 的 MCP 工具都标记为只读，Codex 调用时不必逐次确认，在 `codex exec` 里也一样。用 `/mcp` 可以看到这些工具。
+dosi 的 MCP 工具标记为只读，Codex 调用时不必逐次确认，在 `codex exec` 里也一样。只有执行决策的那个工具例外，它每次都会留下记录。
+用 `/mcp` 可以看到这些工具。Codex 一开始就能看到完整的工具清单；需要本体或决策的工具，在项目里还没有时会说明缺什么。
 
 ## 使用你自己的数据
 
@@ -256,28 +257,40 @@ dosi 的 MCP 工具都标记为只读，Codex 调用时不必逐次确认，在 
 | [`skills/datus-artifacts`](skills/datus-artifacts/SKILL.md) | 查找已发布的 Subagent 和 Decision，连续追问或执行决策求值 |
 | `bin/datus-studio` | 配置并检查 Studio 连接，调用客户端管理 OAuth 授权 |
 | `skills/dosi-connect` | 连接数仓或本地文件。用 `dosi migrate conf` 转换 dbt / Cube 配置。口令由你自己在对话之外填写 |
-| `skills/dosi-model` | 生成和编辑 `dosi/model.yaml`（Apache Ossie） |
-| `skills/dosi-query` | 用指标（`query`）、明细记录（`select`）和变化归因（`attribute-metrics`、`attribute-dimensions`）回答问题 |
+| `skills/dosi-modeling` | 新建和修改语义模型（Apache Ossie），并和你的 SQL、参考数字核对 |
+| `skills/dosi-query` | 用指标和明细记录回答问题，也可以只给 SQL |
+| `skills/dosi-attribution` | 解释指标为什么变化：按公式拆，也按地区、商品、客户等拆 |
 | `skills/dosi-view` | 在对话中和本地 HTML 页面里展示指标血缘与 ontology 图 |
-| `skills/dosi-ontology` | 构建 `dosi/ontology.yaml`，并按业务概念回答问题 |
+| `skills/dosi-ontology` | 构建 ontology，并按业务概念回答问题 |
 | `skills/dosi-decision` | 在指标上编写决策、对比各版本、上线执行，并复盘后来的效果 |
-| `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本。新版本如果改了模型文件格式，会先检查文件、做好备份，再告诉你改了什么 |
+| `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本。新版本如果改了模型文件格式，会先检查文件、做好备份，再告诉你改了什么。也负责把项目文件从旧的 `dosi/` 目录搬出来 |
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
 | `hooks/` | 安装最新版 dosi，告诉 Agent 项目当前的状态，校验每次模型修改，并让 dosi 自己的命令不弹确认（Claude Code）。在没有用到 dosi 的项目里什么也不做。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
 | `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
-| `bin/dosi-reconcile`、`bin/dosi-fill-derived` | 建模辅助工具：逐格核对指标和参考数字；按 dosi 的计算写回派生指标的展开式 |
 | `.claude-plugin/`、`.codex-plugin/`、`dsh/` | 各个智能体加载的部分：Claude Code 和 Codex 的插件清单，以及带 **Dosi** 页面的 DeepSeek Harness 插件。三者共用上面的 skill 和校验 |
+
+查询、模型、ontology 和决策具体怎么写，不在这些 skill 里：它们让智能体去读 dosi 自带的说明（`dosi skill list`），
+dosi 的工具也自带说明。所以只升级 dosi，智能体就能用上新的写法。
 
 ### 在项目中生成的文件
 
 ```
-dosi/model.yaml          # Apache Ossie 语义模型：请提交
-dosi/ontology.yaml       # 仅在构建 ontology 后生成：请提交
-dosi/decisions/          # 仅在写了决策后生成：规则、函数和评判目标：请提交
-.dosi/                   # 每次决策执行的记录，包含读到的数据：会加入 .gitignore，复盘要用，请保留
-dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此会加入 .gitignore
+subject/
+├─ semantic_models/
+│  └─ <数据源>/            # 和连接同名
+│     └─ <模型>.yml        # Apache Ossie 语义模型：请提交
+└─ ontology/               # 仅在构建 ontology 后生成：请提交
+decisions/
+└─ <名字>/                 # 仅在写了决策后生成：规则、函数和目标：请提交
+.dosi/                     # 每次决策执行的记录，包含读到的数据：会加入 .gitignore，复盘要用，请保留
+dosi-connections.yaml      # 生成的连接配置；可能包含密钥，因此会加入 .gitignore
 ```
+
+[Datus](https://docs.datus.ai/) 也把模型、ontology 和决策放在这些目录里，同一个项目用哪个打开都行。
+
+**早期版本的插件**把它们放在 `dosi/` 目录，现在不再读取。打开项目后直接问一个数据问题，或者说“把我的 dosi 文件搬过来”，
+智能体会先列出每个文件要搬到哪里，你同意后再复制。原文件会保留，由你决定什么时候删。
 
 ## 故障排查
 

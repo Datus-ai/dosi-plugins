@@ -136,9 +136,14 @@ dosi info --format json | head -n 5
 Expect `"engine_version"`. Then, without connecting anything:
 
 ```bash
+dosi skill list
 EX=$(dosi info --format json | sed -n 's/.*"examples_dir": "\(.*\)".*/\1/p')
 dosi --model "$EX/orders/model.yaml" list metrics
 ```
+
+`dosi skill list` has to name `dosi-query` and `dosi-modeling`: the skills you
+installed begin by reading dosi's own guide of the same name. When it does not
+know the command, that dosi is too old; install the newest one (Step 3).
 
 ## Optional Datus Studio connection
 

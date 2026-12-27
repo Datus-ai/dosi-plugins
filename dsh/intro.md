@@ -31,7 +31,7 @@ The plugin finds the file, sets up the connection and tests it.
 
 > Build a semantic model for this data
 
-The agent looks at the tables, writes `dosi/model.yaml` and checks the metrics
+The agent looks at the tables, writes the model file and checks the metrics
 against numbers computed straight from the tables. This is the longest step, a few
 minutes. If it asks what a term means in your business, each question comes with a
 recommended answer.
