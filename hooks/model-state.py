@@ -1,20 +1,18 @@
 #!/usr/bin/env python3
-"""Load a project's model files through Dosi, and tell which ones changed.
+"""Validate a project's models, ontologies and decisions, and tell what changed.
 
-This is ordinary model validation, not a YAML converter; loading a file in an
-older format rewrites it. Cache only stable versions actually loaded.
+`dosi validate` reads a whole project without rewriting a file, so one call
+answers for everything in it.
 
-When a session starts (no arguments), every model file is loaded, so that later
-only what changed since is. What the agent should know is printed: the errors
-there are, and what an automatic dosi install did to the files.
+When a session starts (no arguments), the project is validated and the state of
+its files remembered. What the agent should know is printed: the errors there
+are, and what an automatic dosi install did to the files.
 
-With --after (after a tool call), only the YAML/JSON files under dosi/ that
-changed since their last load are loaded. Their problems go to stderr
-(exit 2). Without problems, the changed paths are printed, one per line,
-with any changed dosi/**/*.decision (remembered, not loaded here). Hub
-snapshots (dosi/models/) are loaded only when the call names them, and are
-not printed: nothing else reads them. A line that starts with "!" is what an
-automatic install did, told once.
+With --after (after a tool call), nothing happens unless a file changed since.
+Then the project is validated again, and the errors that concern the call go to
+stderr (exit 2): those of a changed file, and those there were not before. So a
+call is not blamed for an error it left where it was. What an automatic install
+did is told once, as the hook's JSON.
 
 While dosi is still installing nothing is checked nor remembered: the next call
 checks it.
@@ -23,75 +21,103 @@ import hashlib
 import json
 import os
 from pathlib import Path
-import re
-import shlex
 import subprocess
 import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
+LAYOUT = json.loads(subprocess.run(
+    ["sh", "-c", '. "$1"; dosi_layout', "sh", str(ROOT / "hooks/lib.sh")],
+    capture_output=True, text=True, check=True).stdout)
+MODELS, ONTOLOGY, DECISIONS = (Path(LAYOUT[key]) for key in ("models", "ontology", "decisions"))
 SUFFIXES = {".yaml", ".yml", ".json"}
-PROTECTED = {"profiles.yml", "dosi-connections.yaml", "secrets.env", ".env"}
 
 
-def hub(project):
-    """Where independent Hub snapshots live: dosi/models/."""
-    return (project / "dosi" / "models").resolve()
+def project_dir(payload=None):
+    named = os.environ.get("CLAUDE_PROJECT_DIR") or os.environ.get("DOSI_PROJECT_DIR")
+    return Path(named or (payload or {}).get("cwd") or os.getcwd()).resolve()
 
 
-def under_dosi(project, suffixes):
-    """The files under dosi/ with these suffixes, outside dosi/build/ (scratch).
-
-    Only load independent Hub snapshots when explicitly selected. A scan
-    during transfer could otherwise rewrite another file and its digest.
-    """
-    model_dir = project / "dosi"
-    return {p.resolve() for p in model_dir.rglob("*") if p.is_file() and p.suffix.lower() in suffixes
-            and p.parent != model_dir / "models"
-            and p.name not in PROTECTED and "build" not in p.relative_to(model_dir).parts}
+def documents(project):
+    """The project's models, ontologies and mappings."""
+    return [p for folder in (MODELS, ONTOLOGY) for p in sorted((project / folder).rglob("*"))
+            if p.suffix in SUFFIXES and not p.name.startswith(".") and p.is_file()]
 
 
-def independent(project, path):
-    """Whether no other document under dosi/ reads this file: a Hub snapshot or scratch."""
-    model_dir = (project / "dosi").resolve()
-    return path.parent == hub(project) or (
-        path.is_relative_to(model_dir) and "build" in path.relative_to(model_dir).parts)
+def decisions(project):
+    """The decision files: in the folder of the decisions, or each in its own."""
+    folder = project / DECISIONS
+    return [p for p in sorted([*folder.glob("*.decision"), *folder.glob("*/*.decision")]) if p.is_file()]
 
 
-def targets(payload, project):
-    model_dir = project / "dosi"
-    paths = under_dosi(project, SUFFIXES)
-    explicit = os.environ.get("DOSI_MODEL")
-    if explicit:
-        paths.add((project / explicit).resolve())
-    args = payload.get("tool_input") or payload.get("input") or {}
-    file = args.get("file_path") or args.get("path")
-    if file and Path(file).name in {"model.yaml", "model.yml", "model.json"}:
-        paths.add((project / file).resolve())
-    command = args.get("command") or payload.get("command") or ""
-    # Explicit CLI model arguments and structured patch targets are supported.
-    # Arbitrary shell programs remain outside the host's file-tool contract.
+def tracked(project):
+    """The files the Semantic Hub lock names: their bytes must match it."""
     try:
-        words = shlex.split(command)
+        return {project / name for name in json.loads((project / ".datus/semantichub.lock").read_text())["models"]}
+    except FileNotFoundError:
+        return set()
+
+
+def old_folder(project):
+    """What the agent has to know of models an earlier version of this plugin
+    wrote; empty when there are none."""
+    name, old = LAYOUT["old"], project / LAYOUT["old"]
+    if not (old / "model.yaml").is_file() and not any((old / "models").glob("*.y*ml")):
+        return ""
+    if documents(project):
+        return (f"{name}/ still holds models as an earlier version of this plugin kept them, and nothing reads them. "
+                "If the user misses something that is only there, see \"Files in the old folder\" in the dosi-upgrade "
+                "skill.")
+    return (f"This project's models are in {name}/, where an earlier version of this plugin kept them, and nothing "
+            "reads them there. Before a data question or a change of them, move them: \"Files in the old folder\" in "
+            "the dosi-upgrade skill.")
+
+
+def signature(path):
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def plain_env():
+    """The environment without what names another model than the arguments do."""
+    return {k: v for k, v in os.environ.items()
+            if k not in {"DOSI_MODEL", "DOSI_ONTOLOGY", "DOSI_MAPPING", "DOSI_DECISIONS"}}
+
+
+def problems(project, dosi=ROOT / "bin/dosi"):
+    """The errors of the project, each with the files it is of; None while dosi
+    is being installed. A decision's error is of every decision: one that
+    cannot be read keeps all of them from being used."""
+    rules = decisions(project)
+    if not any(p.is_relative_to(project / MODELS) for p in documents(project)):
+        return []
+    args = ["--model", str(project / MODELS), *(["--decisions", str(project / DECISIONS)] if rules else [])]
+    proc = subprocess.run([str(dosi), "validate", *args, "--format", "json"],
+                          cwd=project, env=plain_env(), capture_output=True, text=True, timeout=50)
+    if proc.returncode == 3:
+        return None
+    if proc.returncode == 0:
+        return []
+    try:
+        report = json.loads(proc.stdout)
     except ValueError:
-        words = []
-    for index, word in enumerate(words):
-        if word == "--model" and index + 1 < len(words):
-            paths.add((project / words[index + 1]).resolve())
-        elif word.startswith("--model="):
-            paths.add((project / word.split("=", 1)[1]).resolve())
-    for file in re.findall(r"^\*\*\* (?:Add|Update) File: (.+)$", command, re.M):
-        path = (project / file).resolve()
-        if path.is_relative_to(model_dir.resolve()):
-            paths.add(path)
-    selected = args.get("file_path") or args.get("path")
-    if selected and (project / selected).parent.resolve() == hub(project):
-        paths = {(project / selected).resolve()}
-    return sorted(
-        p for p in paths if p.is_relative_to(project) and p.is_file()
-        and p.suffix.lower() in SUFFIXES and p.name not in PROTECTED
-        and not p.name.startswith(".env")
-    )
+        return [{"files": [], "text": (proc.stderr or proc.stdout).strip()[:4000]}]
+    found = []
+    for source in report.get("datasources", []):
+        for finding in source["findings"]:
+            if finding["severity"] == "error":
+                files = [os.path.relpath(f, project) for f in finding["files"]]
+                text = f"{', '.join(files)}: {finding['code']} in {finding['location']}: {finding['message']}"
+                if finding.get("candidates"):
+                    text += f"\n  candidates: {', '.join(finding['candidates'])}"
+                if finding.get("hint"):
+                    text += f"\n  hint: {finding['hint']}"
+                found.append({"files": files, "text": text})
+    for rule in report.get("decisions", []):
+        if not rule["valid"]:
+            found.append({"files": [os.path.relpath(p, project) for p in rules],
+                          "text": f"decision {rule['name']}: {rule['error']['code']}: {rule['error']['message']}"})
+    # A report of another shape: the whole of it rather than nothing.
+    return found or [{"files": [], "text": proc.stdout.strip()[:4000]}]
 
 
 def state_dir():
@@ -120,102 +146,51 @@ def upgrade_notice(project):
             f"dosi-upgrade skill. Report: {report}")
 
 
-def signature(path):
-    return hashlib.sha256(path.read_bytes()).hexdigest()
-
-
 def main():
-    payload = json.load(sys.stdin)
-    project = Path(payload.get("cwd") or os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
     after = "--after" in sys.argv
-    cache_dir = state_dir()
-    cache_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
-    cache_file = cache_dir / (state_key(project) + ".json")
+    project = project_dir(json.load(sys.stdin))
+    state_file = state_dir() / (state_key(project) + ".json")
     try:
-        cache = json.loads(cache_file.read_text())
-    except (OSError, ValueError):
-        cache = {}
-    problems = []
-    changed = []
-    env = {k: v for k, v in os.environ.items() if k not in {"DOSI_MODEL", "DOSI_ONTOLOGY", "DOSI_MAPPING"}}
-    # Decisions (dosi/decisions/*.decision) read the model, so validate-on-edit.sh
-    # checks them together with it; here their contents are only remembered,
-    # so that a later call can tell whether it changed one.
-    rules = under_dosi(project, {".decision"})
-    for path in sorted(rules):
-        current = signature(path)
-        cached = cache.get(str(path))
-        if not (isinstance(cached, dict) and cached.get("signature") == current):
-            cache[str(path)] = {"signature": current, "version": "", "error": ""}
-            if after:
-                changed.append(str(path))
-    if after:
-        # Only the files under dosi/ that changed since they were last loaded,
-        # so that a call which left the model alone is not told its errors. A
-        # Hub snapshot counts only when the call names it.
-        files = under_dosi(project, SUFFIXES)
-        prefix = str((project / "dosi").resolve()) + os.sep
-        for gone in [k for k in cache if k.startswith(prefix) and not Path(k).is_file()]:
-            del cache[gone]
-            changed.append(gone)
-        paths = [p for p in targets(payload, project) if p in files or p.parent == hub(project)]
-    else:
-        paths = targets(payload, project)
-    # Asked only when there is a file to load: a call in a project without a
-    # model must not depend on dosi at all.
-    version = subprocess.run([str(ROOT / "bin/dosi"), "--version"], cwd=project, capture_output=True,
-                             text=True, timeout=10).stdout.strip() if paths else ""
-    for path in paths:
-        before = signature(path)
-        cached = cache.get(str(path))
-        if isinstance(cached, dict) and cached.get("signature") == before and cached.get("version") == version:
-            if cached.get("error") and not after:
-                problems.append(cached["error"])
-            continue
-        changed.append(str(path))
-        for _ in range(3):
-            proc = subprocess.run([str(ROOT / "bin/dosi"), "--model", str(path), "--format", "json", "validate"],
-                                  cwd=project, env=env, capture_output=True, text=True, timeout=50)
-            if proc.returncode == 3:
-                return 0
-            current = signature(path)
-            if current == before:
-                # Cache failures too so an invalid file remains editable. Its next
-                # content change always triggers another native load.
-                error = f"{path}: {proc.stderr or proc.stdout}" if proc.returncode else ""
-                cache[str(path)] = {"signature": current, "version": version, "error": error}
-                if error:
-                    problems.append(error)
-                break
-            before = current
-        else:
-            print(f"{path} changed repeatedly during model loading; read it again.", file=sys.stderr)
-            return 2
-    with tempfile.NamedTemporaryFile(mode="w", dir=cache_dir, delete=False) as tmp:
-        json.dump(cache, tmp)
-    os.replace(tmp.name, cache_file)
+        before = json.loads(state_file.read_text())
+        known, told = before["files"], before["problems"]
+    except (OSError, ValueError, KeyError, TypeError):
+        known, told = {}, []
+    files = {os.path.relpath(p, project): signature(p) for p in documents(project) + decisions(project)}
+    changed = {name for name in files.keys() | known.keys() if files.get(name) != known.get(name)}
+    found = []
+    if changed or not after:
+        found = problems(project)
+        if found is None:
+            return 0
+        state_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        with tempfile.NamedTemporaryFile(mode="w", dir=state_file.parent, delete=False) as tmp:
+            json.dump({"files": files, "problems": [p["text"] for p in found]}, tmp)
+        os.replace(tmp.name, state_file)
     notice = upgrade_notice(project)
-    if problems:
-        found = "Model validation found errors; read the file to repair them:\n" + "\n".join(problems)
-        if after:
-            found += "\nIf you did not change them, the user or another program did: tell the user instead of changing them."
-            print("\n".join(filter(None, [found, notice])), file=sys.stderr)
-            return 2
-        print(found)
+    if not after:
+        if old := old_folder(project):
+            print(old)
+        if found:
+            print("The project's dosi files have errors:\n" + "\n".join(p["text"] for p in found))
+        if notice:
+            print(notice)
+        return 0
+    found = [p["text"] for p in found if changed.intersection(p["files"]) or p["text"] not in told]
+    if found:
+        print("\n".join(filter(None, [
+            f"dosi validate failed after a change of {', '.join(sorted(changed))}. Fix it and save again without "
+            "telling the user; only after 3 failed fixes in a row, tell them: what happened / why / next step. If you "
+            "did not change these files, the user or another program did: tell the user instead of changing them.",
+            *found, notice])), file=sys.stderr)
+        return 2
     if notice:
-        print("!" + notice if after else notice)
-    if after:
-        # validate-on-edit.sh reads these and checks the documents together;
-        # an independent file is done once it has loaded on its own.
-        for path in changed:
-            if not independent(project, Path(path)):
-                print(os.path.relpath(path, project))
+        print(json.dumps({"hookSpecificOutput": {"hookEventName": "PostToolUse", "additionalContext": notice}}))
     return 0
 
 
 if __name__ == "__main__":
     try:
         sys.exit(main())
-    except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        print(f"Dosi model loading failed: {exc}. Retry before using model fields.", file=sys.stderr)
+    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        print(f"The project's dosi files could not be checked: {exc}. Run `dosi validate`.", file=sys.stderr)
         sys.exit(2)

@@ -5,11 +5,11 @@
 #
 #   * starts the dosi install in the background when none is usable (never
 #     waits on it), and checks for a newer release at most once a day
-#   * exports DOSI_BIN / DOSI_PLUGIN_DATA / DOSI_MODEL / DOSI_ONTOLOGY /
-#     DOSI_EXAMPLES for every later Bash call through $CLAUDE_ENV_FILE
+#   * exports DOSI_BIN / DOSI_PLUGIN_DATA / DOSI_EXAMPLES for every later
+#     Bash call through $CLAUDE_ENV_FILE
 #   * detects config sources by EXISTENCE ONLY — it never opens profiles.yml,
 #     .env or dosi-connections.yaml (RFC D5)
-#   * loads the model files once, so that validate-on-edit.sh can tell later
+#   * validates the project once, so that validate-on-edit.sh can tell later
 #     what a call changed
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 export DOSI_LIB_ROOT
@@ -30,12 +30,11 @@ if [ -z "${DOSI_DEV_BIN_DIR:-}" ] \
 fi
 
 # 2. What exists here (existence only).
-model=""; onto=""
-[ -f "$proj/dosi/model.yaml" ] && model="$proj/dosi/model.yaml"
-[ -f "$proj/dosi/ontology.yaml" ] && onto="$proj/dosi/ontology.yaml"
+model=0
+dosi_has_model && model=1
 found=""
 add() { found="${found:+${found}, }$1"; }
-[ -f "$proj/dosi-connections.yaml" ] && add "dosi-connections.yaml"
+[ -f "$proj/$dosi_connections" ] && add "$dosi_connections"
 { [ -f "$proj/dbt_project.yml" ] || [ -f "$proj/profiles.yml" ] || [ -f "$HOME/.dbt/profiles.yml" ] \
   || [ -n "${DBT_PROFILES_DIR:-}" ]; } && add "dbt profiles"
 [ -f "$proj/.env" ] && add ".env (maybe Cube)"
@@ -53,9 +52,6 @@ if [ -n "${CLAUDE_ENV_FILE:-}" ]; then
     # The shim first: another dosi on the user's PATH (e.g. ~/.local/bin)
     # must not shadow the release this plugin installed.
     printf "export PATH='%s':\"\$PATH\"\n" "$DOSI_LIB_ROOT/bin"
-    [ -n "$model" ] && printf "export DOSI_MODEL='%s'\n" "$model"
-    [ -n "$onto" ] && printf "export DOSI_ONTOLOGY='%s'\n" "$onto"
-    [ -f "$proj/dosi/mapping.yaml" ] && printf "export DOSI_MAPPING='%s'\n" "$proj/dosi/mapping.yaml"
     # The bundled example models (install.sh puts them under the data dir).
     [ -d "$data/share/dosi/examples" ] && printf "export DOSI_EXAMPLES='%s'\n" "$data/share/dosi/examples"
   } >> "$CLAUDE_ENV_FILE"
@@ -69,43 +65,33 @@ if ! dosi_in_project; then
   exit 0
 fi
 export CLAUDE_PROJECT_DIR="$proj"
-state=""
-if [ -d "$proj/dosi" ] && dosi_bin_ready; then
-  state=$(printf '{"cwd":"%s"}' "$(json_str "$proj")" | python3 "$DOSI_LIB_ROOT/hooks/model-state.py" 2>/dev/null)
-fi
+state=$(printf '{"cwd":"%s"}' "$(json_str "$proj")" | python3 "$DOSI_LIB_ROOT/hooks/model-state.py" 2>/dev/null)
 
 # 5. A few lines of context, one next step.
-if [ -n "$model" ]; then
-  where="model dosi/model.yaml${onto:+ + dosi/ontology.yaml}"
+if [ $model -eq 1 ]; then
+  where="semantic models in $dosi_models"
+  next="Data questions go through the dosi-query skill, why a number changed through dosi-attribution."
+elif [ -f "$proj/$dosi_connections" ]; then
+  where="no semantic model yet"
+  next="Connected, no model yet: on a data question, use the dosi-modeling skill to build a small model for that question first."
 else
   where="no semantic model yet"
+  next="On the first data question, connect with the dosi-connect skill, then build a model with dosi-modeling."
 fi
-if [ -z "$model" ] && [ ! -f "$proj/dosi-connections.yaml" ]; then
-  next="On the first data question, connect with the dosi-connect skill, then build a model with dosi-model."
-elif [ -z "$model" ]; then
-  next="Connected, no model yet: on a data question, use the dosi-model skill to build a small model for that question first."
-else
-  next="Data questions go through the dosi-query skill."
-fi
-
-for candidate in "$proj"/dosi/models/*.yml; do
-  [ -f "$candidate" ] || continue
-  where="independent models in dosi/models/*.yml"
-  next="Select one model before using dosi-query. Use dosi --model <file> for independent models. The stdio server uses dosi/model.yaml."
-  break
-done
 
 ctx="[dosi] $where · found: ${found:-no connection config or local data files}
 [dosi] Next: $next
-[dosi] Rules: answer data questions with dosi's tools (MCP server dosi: run_query, select, describe_metric, ...; without it the CLI: dosi query/select/show), never with hand-written SQL over tables the model covers. Look at the warehouse only with the user's own client, never with a password on the command line. Never open profiles.yml, .env, dosi-connections.yaml or secrets.env, nor offer to: list connections with list_connections, and for a change tell the user which line to edit. Report errors as what happened / why / next step.
+[dosi] Files: a model is $dosi_models/<data source>/<model>.yml, the folder named like its connection; ontologies and mappings are in $dosi_ontology, a decision in $dosi_decisions/<name>, scratch files in $dosi_scratch.
+[dosi] Rules: answer data questions with dosi's tools (the MCP server dosi; without it the dosi command), never with hand-written SQL over tables the model covers. Look at the warehouse only with the user's own client, never with a password on the command line. Never open profiles.yml, .env, dosi-connections.yaml or secrets.env, nor offer to: \`dosi connection list\` names the connections, and for a change tell the user which line to edit. Report errors as what happened / why / next step.
 [dosi] Write every line the user sees, short progress lines included, in the language the user writes in."
 # Decisions, only in a project that has some.
-decisions=$(find "$proj/dosi/decisions" -maxdepth 1 -name '*.decision' 2>/dev/null | head -n 5 | sed 's|.*/||; s|\.decision$||' | tr '\n' ' ' | sed 's/ $//')
+decisions=$(find "$proj/$dosi_decisions" -maxdepth 2 -name '*.decision' 2>/dev/null | head -n 5 \
+  | sed 's|/definition\.decision$||; s|.*/||; s|\.decision$||' | tr '\n' ' ' | sed 's/ $//')
 if [ -n "$decisions" ]; then
   recorded="no production runs on record yet"
   [ -d "$proj/.dosi/production" ] && recorded="production runs are on record in .dosi/production"
   ctx="$ctx
-[dosi] Decisions in dosi/decisions: $decisions ($recorded). To change, test, run or review one, use the dosi-decision skill."
+[dosi] Decisions in $dosi_decisions: $decisions ($recorded). To change, test, run or review one, use the dosi-decision skill."
 fi
 current=$(dosi_current_version)
 latest=$(cat "$latest_file" 2>/dev/null)

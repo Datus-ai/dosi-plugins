@@ -1,15 +1,16 @@
 #!/bin/sh
 # PreToolUse (Claude Code): the plugin's own calls go through without a
 # permission prompt. Allowed:
-#   * dosi's MCP tools (mcp__plugin_dosi_dosi__*): they read the model and
-#     run only the queries it defines. Except run_decision when the server may
-#     run Python (DOSI_ALLOW_PROGRAM) and a decision here mentions any;
+#   * dosi's MCP tools that only read, by name: the models and the rows their
+#     queries return. All of them are named here, also those a server lists only
+#     once there is an ontology, a stored dataset or a decision. Not
+#     run_decision, which writes a record and may run the Python of a decision;
 #   * the plugin's skills (dosi:*), and reading its own files and dosi's
 #     bundled examples;
-#   * writing dosi/** in the project with the file editor, except Python: that
-#     is code a decision may run;
-#   * one plain command of the plugin's (dosi, dosi-reconcile,
-#     dosi-fill-derived, dosi-upgrade): quoted arguments are fine, but no $,
+#   * writing models, ontologies, decisions and scratch files with the file
+#     editor, except Python: that is code a decision may run;
+#   * one plain command of the plugin's (dosi, dosi-upgrade except its --move,
+#     which writes files the user has to agree to): quoted arguments are fine, but no $,
 #     backquote, redirection, pipe, chaining, glob, second line, or path
 #     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path), and
 #     no connection config or secrets file: an error can quote a line.
@@ -20,14 +21,14 @@
 #     conversation), optionally followed
 #     by one plain plugin command as above, after `&&` on its first line or on
 #     the line after it; `echo dosi-connections.yaml >> .gitignore`, and
-#     `mkdir -p dosi/build`.
+#     `mkdir -p` of the scratch folder.
 # Everything else goes through the normal permission prompt.
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
 payload=$(cat)
 # Most calls have nothing to do with dosi: leave before reading any further.
-case "$payload" in *dosi*) ;; *) exit 0 ;; esac
+case "$payload" in *dosi*|*"$dosi_models/"*|*"$dosi_ontology/"*|*"$dosi_decisions/"*) ;; *) exit 0 ;; esac
 tool=$(printf '%s' "$payload" | json_get tool_name)
 
 allow() {
@@ -55,10 +56,10 @@ plain_command() {
     function word(    t) {
       if (!open) return
       n++
-      if (n == 1 && (quoted || w !~ /^(dosi|dosi-reconcile|dosi-fill-derived|dosi-upgrade)$/)) refuse()
+      if (n == 1 && (quoted || w !~ /^(dosi|dosi-upgrade)$/)) refuse()
       t = w; gsub(range, "D", t)
       if (t ~ /\.\./ || t ~ /^[\/~]/ || t ~ /^-[^ =]*=[\/~]/) refuse()
-      if (w ~ /^--allow-program/) refuse()
+      if (w ~ /^--allow-program/ || w == "--move") refuse()
       if (" " w " " ~ guarded) refuse()
       w = ""; open = 0; quoted = 0
     }
@@ -146,12 +147,15 @@ connections_heredoc() {
 }
 
 case "$tool" in
-  mcp__plugin_dosi_dosi__run_decision)
-    # The word anywhere, not `use python` on a line: a comment or a line break
-    # may stand between the two.
-    programs_on && grep -qs python "$(dosi_project)"/dosi/decisions/*.decision && exit 0
-    allow "dosi MCP tool" ;;
-  mcp__plugin_dosi_dosi__*) allow "dosi MCP tool" ;;
+  mcp__plugin_dosi_dosi__*)
+    case "${tool#mcp__plugin_dosi_dosi__}" in
+      list_models|list_metrics|get_metric|list_datasets|get_dataset|\
+      query_metrics|select_records|compile_metrics|compile_select|\
+      attribute_metrics|attribute_dimensions|validate|materialize_verify|\
+      describe_concept|find_concept_paths|\
+      list_decisions|describe_decision|list_decision_runs|list_decision_rows|\
+      diff_decision_runs|check_decision_runs) allow "dosi tool that only reads" ;;
+    esac ;;
   Skill)
     case "$(printf '%s' "$payload" | json_get skill)" in
       dosi:*) allow "dosi skill" ;;
@@ -166,21 +170,22 @@ case "$tool" in
     esac ;;
   Write|Edit|MultiEdit)
     file=$(printf '%s' "$payload" | json_get file_path)
-    proj=$(dosi_project)
+    file=${file#"$(dosi_project)"/}
     case "$file" in
       *..*|*.py) exit 0 ;;
-      "$proj"/dosi/*|dosi/*) allow "dosi project file" ;;
+      "$dosi_models"/*|"$dosi_ontology"/*|"$dosi_scratch"/*) allow "dosi project file" ;;
+      "$dosi_decisions"/*.decision|"$dosi_decisions"/*.check) allow "dosi decision" ;;
     esac ;;
   Bash)
     cmd=$(printf '%s' "$payload" | json_get command)
     case "$cmd" in
       "echo dosi-connections.yaml >> .gitignore"|"echo 'dosi-connections.yaml' >> .gitignore")
         allow "dosi-connections.yaml into .gitignore" ;;
-      "mkdir -p dosi/build"|"mkdir -p dosi"|"mkdir -p $(dosi_project)/dosi/build") allow "dosi scratch folder" ;;
+      "mkdir -p $dosi_scratch"|"mkdir -p $(dosi_project)/$dosi_scratch") allow "dosi scratch folder" ;;
     esac
     if [ "$(runs_programs "$cmd")" = yes ]; then
       programs_on && exit 0
-      ask "This runs the Python functions of the project's decisions (the .py files in dosi/decisions) with your permissions."
+      ask "This runs the Python functions of the project's decisions (the .py files in $dosi_decisions) with your permissions."
     fi
     heredoc=$(connections_heredoc "$cmd")
     case "$heredoc" in

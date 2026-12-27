@@ -16,16 +16,18 @@ nl='
 check allow 'dosi validate --format json'
 check allow 'dosi query --format json --execute --metrics revenue --group-by customers.region --where "customers.region = '"'north'"'" --limit 10'
 check allow "dosi select --format json --execute --from orders --fields orders.order_id,orders.amount --where 'orders.amount > 100'"
-check allow 'dosi-reconcile --reference dosi/build/ref.tsv --key region=region --same-names --group-by customers.region'
-check allow 'dosi-fill-derived'
+check allow 'dosi skill show dosi-modeling/window'
 check allow 'dosi-upgrade --check'
-check allow 'dosi --model dosi/build/trial.yaml query --format json --execute --metrics revenue'
+check allow 'dosi-upgrade --layout --to local'
+check ask 'dosi-upgrade --move --to local'
+check ask 'dosi-reconcile --same-names'
+check allow 'dosi --model .dosi/build/trial.yaml query --format json --execute --metrics revenue'
 check allow 'dosi attribute-dimensions --format json --metric revenue --baseline 2026-08-01..2026-09-01 --current 2026-09-01..2026-10-01 --dimensions customers.region'
 check allow "dosi attribute-metrics --format json --metric revenue --baseline '2026-08-01..2026-09-01' --current 2026-09-01..2026-10-01"
 check ask 'dosi attribute-metrics --metric revenue --baseline 2026-08-01../etc --current 2026-09-01..2026-10-01'
 check ask 'dosi attribute-metrics --model ../2026-08-01..2026-09-01/m.yaml --metric revenue'
 check ask "dosi attribute-metrics --metric revenue --where '2026-08-01..2026-09-01/..'"
-check ask 'dosi query --where "$(cat dosi/build/w.sql)" --format json'
+check ask 'dosi query --where "$(cat .dosi/build/w.sql)" --format json'
 check ask 'dosi query --where "`id`"'
 check ask 'dosi validate --format json | head'
 check ask 'dosi validate --format json 2>&1'
@@ -48,7 +50,7 @@ check ask "cat > dosi-connections.yaml <<EOF${nl}\$(rm -rf ~)${nl}EOF"
 check ask "cat > dosi-connections.yaml <<'EOF'${nl}x${nl}EOF${nl}rm -rf ~"
 check ask "test -f x || cat > dosi-connections.yaml <<'EOF'${nl}x${nl}EOF"
 check ask "cat > ../dosi-connections.yaml <<'EOF'${nl}x${nl}EOF"
-check ask "cat > dosi/model.yaml <<'EOF'${nl}x${nl}EOF"
+check ask "cat > subject/semantic_models/wh/shop.yml <<'EOF'${nl}x${nl}EOF"
 # ... then one plain plugin command, on the next line or after &&.
 check allow "cat > dosi-connections.yaml <<'EOF'${nl}datasources:${nl}  local:${nl}    type: duckdb${nl}EOF${nl}dosi connection test local --format json"
 check allow "cat > dosi-connections.yaml <<'EOF' && dosi connection test local --format json${nl}datasources:${nl}EOF"
@@ -59,20 +61,20 @@ check ask "cat > dosi-connections.yaml <<'EOF' && dosi connection test local${nl
 check ask "cat > dosi-connections.yaml <<'EOF' && rm -rf ~${nl}x${nl}EOF"
 check ask "cat > dosi-connections.yaml <<'EOF'${nl}x${nl}EOF${nl}dosi query --where \"\$(id)\""
 check ask "cat > dosi-connections.yaml <<'EOF'${nl}x${nl}EOF${nl}dosi lineage view --out /tmp/x.html"
-check ask "cat > dosi/model.yaml <<'EOF'${nl}x${nl}EOF${nl}dosi validate"
+check ask "cat > subject/semantic_models/wh/shop.yml <<'EOF'${nl}x${nl}EOF${nl}dosi validate"
 check ask "cat > dosi-connections.yaml <<EOF${nl}x${nl}EOF${nl}dosi validate"
 check allow 'echo dosi-connections.yaml >> .gitignore'
 check ask 'echo x >> .gitignore'
 check ask 'echo dosi-connections.yaml >> .gitignore; rm -rf ~'
-check allow 'mkdir -p dosi/build'
-check allow 'mkdir -p /work/proj/dosi/build'
-check ask 'mkdir -p dosi/build && rm -rf ~'
+check allow 'mkdir -p .dosi/build'
+check allow 'mkdir -p /work/proj/.dosi/build'
+check ask 'mkdir -p .dosi/build && rm -rf ~'
 check ask 'mkdir -p /tmp/x'
 # Decisions: runs and reviews are dosi commands; a period is not a path.
 check allow 'dosi decision run store_check --connection warehouse --as-of 2026-10-19..2026-11-30 --every 1w --name base --format json'
 check allow 'dosi decision run store_check --replay .dosi/production/store_check --param floor=0.8'
 check allow 'dosi decision check .dosi/production/store_check --connection warehouse --expect "WARNING.avg(net_sales(time_range: next 7 days) / sales) >= 1"'
-check allow 'dosi decision check .dosi/production/store_check --expect-file dosi/decisions/store_check.check --connection warehouse'
+check allow 'dosi decision check .dosi/production/store_check --expect-file decisions/store_check/goal.check --connection warehouse'
 check allow 'dosi decision rows .dosi/production/store_check --outcome WARNING --show "net_sales(time_range: next 7 days) / sales" --connection warehouse'
 check ask 'dosi decision run store_check --log /tmp/x --connection warehouse'
 # A word is what the shell makes of it, whatever is quoted in it.
@@ -96,8 +98,6 @@ decide() {
 }
 bash_call() { python3 -c 'import json,sys; print(json.dumps({"tool_name":"Bash","tool_input":{"command":sys.argv[1]}}))' "$1"; }
 proj=$(mktemp -d)
-mkdir -p "$proj/dosi/decisions"
-run='{"tool_name":"mcp__plugin_dosi_dosi__run_decision","tool_input":{"name":"credit"}}'
 cli='{"tool_name":"Bash","tool_input":{"command":"dosi decision run credit --connection warehouse --allow-program"}}'
 decide ask '' "$cli"
 decide ask false "$cli"
@@ -116,16 +116,27 @@ for cmd in 'git commit -m "dosi: --allow-program docs"' 'grep -rn "dosi decision
   decide normal '' "$(bash_call "$cmd")"
 done
 decide normal true "$cli"
-decide allow '' "$run"
-decide allow true "$run"
-printf 'use python "card.py"\n' > "$proj/dosi/decisions/credit.decision"
-decide allow '' "$run"
-decide normal true "$run"
-printf 'use # the scorecard\n  python "card.py"\n' > "$proj/dosi/decisions/credit.decision"
-decide normal true "$run"
-decide allow true '{"tool_name":"mcp__plugin_dosi_dosi__list_decision_runs","tool_input":{}}'
-decide allow '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/credit.decision"}}'
-decide normal '' '{"tool_name":"Write","tool_input":{"file_path":"dosi/decisions/card.py"}}'
-decide normal true '{"tool_name":"Edit","tool_input":{"file_path":"'"$proj"'/dosi/decisions/card.py"}}'
+# The tools that only read, by name; run_decision writes a record and may run a
+# decision's Python, so the user is asked, whatever the server allows.
+tool_call() { printf '{"tool_name":"mcp__plugin_dosi_dosi__%s","tool_input":{}}' "$1"; }
+for tool in list_models list_metrics get_metric list_datasets get_dataset query_metrics select_records compile_metrics \
+  compile_select attribute_metrics attribute_dimensions validate materialize_verify describe_concept find_concept_paths \
+  list_decisions describe_decision list_decision_runs list_decision_rows diff_decision_runs check_decision_runs; do
+  decide allow '' "$(tool_call $tool)"
+done
+decide normal '' "$(tool_call run_decision)"
+decide normal true "$(tool_call run_decision)"
+decide normal '' "$(tool_call run_query)"
+# Models, ontologies, decisions and scratch files, but no code and nothing else
+# in these folders or beside them.
+write() { printf '{"tool_name":"Write","tool_input":{"file_path":"%s"}}' "$1"; }
+for file in subject/semantic_models/wh/shop.yml "$proj/subject/semantic_models/wh/shop.yml" subject/ontology/shop.yaml \
+  decisions/credit/definition.decision "$proj/decisions/credit/goal.check" .dosi/build/client.txt; do
+  decide allow '' "$(write "$file")"
+done
+for file in decisions/credit/card.py "$proj/decisions/credit/card.py" .dosi/build/x.py decisions/0001-record.md \
+  subject/notes.md dosi/model.yaml /elsewhere/subject/semantic_models/wh/shop.yml subject/semantic_models/../../x.yml; do
+  decide normal '' "$(write "$file")"
+done
 rm -rf "$proj"
 [ $fails -eq 0 ] && echo "allow-dosi.sh: all cases pass" || exit 1

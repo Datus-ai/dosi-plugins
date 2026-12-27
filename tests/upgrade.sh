@@ -23,24 +23,19 @@ printf '%s %s\n' "$DOSI_AGENT" "$DOSI_VIA" > "$HOME/report"
 printf '#!/bin/sh\necho "dosi-server %s"\n' "$v" > "$DOSI_INSTALL_DIR/dosi-server"
 chmod +x "$DOSI_INSTALL_DIR/dosi" "$DOSI_INSTALL_DIR/dosi-server"
 EOF
-# The installed dosi: from 0.3.0 on, a load rewrites "version: old" files,
-# valid or not, unless --no-migrate; "broken" is an error.
+# The installed dosi: from 0.3.0 on, a load of one file rewrites a "version:
+# old" one, valid or not; a folder is read as it is. "broken" is an error.
 cat > "$T/fake-dosi" <<'EOF'
 [ "$1" = --version ] && { echo "dosi $v"; exit 0; }
-migrate=1; files=
-while [ $# -gt 0 ]; do
-  case "$1" in
-    --no-migrate) migrate=0 ;;
-    --model) files="$files $2"; shift ;;
-  esac
-  shift
-done
-rc=0
-for f in $files; do
-  case "$v" in 0.3.*) [ $migrate -eq 1 ] && sed -i.tmp 's/^version: old/version: new/' "$f" && rm -f "$f.tmp" ;; esac
-  grep -q broken "$f" && { echo "broken metric"; rc=1; }
-done
-exit $rc
+while [ $# -gt 0 ] && [ "$1" != --model ]; do shift; done
+f=$2
+if [ -d "$f" ]; then
+  bad=$(grep -rl broken "$f") || exit 0
+  printf '{"datasources":[{"findings":[{"severity":"error","code":"bad","files":["%s"],"location":"x","message":"broken metric"}]}]}\n' "$bad"
+  exit 1
+fi
+case "$v" in 0.3.*) sed -i.tmp 's/^version: old/version: new/' "$f"; rm -f "$f.tmp" ;; esac
+! grep -q broken "$f"
 EOF
 release() {
   printf '%s\n' "$1" > "$T/latest"
@@ -95,7 +90,7 @@ expect "upgrade again: nothing to do" "$("$P/bin/dosi-upgrade")" '"changed":fals
 # Session start mentions a newer release, once it is known.
 release 0.1.18
 "$P/bin/dosi-upgrade" --check >/dev/null
-mkdir "$T/proj/dosi" # it is mentioned only where dosi is in use
+mkdir -p "$T/proj/subject/semantic_models/wh" # it is mentioned only where dosi is in use
 expect "session context names the newer release" "$(sh "$P/hooks/session-start.sh" </dev/null)" "dosi 0.1.18 is out (this machine runs 0.1.17)"
 
 # The minimum: a current release below it is not used, and a newest release
@@ -155,13 +150,15 @@ expect "and says why" "$(cat "$T/data/bin/.failed")" "network down"
 
 # A release that changes the model files' format.
 unset DOSI_MODEL
-model=$T/proj/dosi/model.yaml
-mkdir -p "$T/proj/dosi/models"
+models=subject/semantic_models/wh
+model=$T/proj/$models/shop.yml
+mkdir -p "$T/proj/.datus"
+printf '{"version": 1, "models": {"%s/hub.yml": {}}}' "$models" > "$T/proj/.datus/semantichub.lock"
 reset() { # <current> <model text>
   rm -rf "$T/data/bin" "$T/data/model-backups" "$T/state"
   release "$1"; sh "$P/hooks/ensure-binary.sh" >/dev/null
   printf 'version: old\n%s\n' "$2" > "$model"
-  cp "$model" "$T/proj/dosi/models/hub.yml"
+  printf 'version: old\n' > "$T/proj/$models/hub.yml"
   release 0.3.1
 }
 after_call() {
@@ -171,17 +168,17 @@ min 0.2.3
 reset 0.2.4 broken
 out=$("$P/bin/dosi-upgrade"); rc=$?
 expect "errors under the new release stop the upgrade" "$rc $out" '4 {"code":"models_need_fixes"'
-expect "the errors are named" "$out" '"dosi/model.yaml": "broken metric"'
+expect "the errors are named" "$out" "\"$models/shop.yml\": [\"$models/shop.yml: bad in x: broken metric\"]"
 [ "$(current)" = 0.2.4 ] && grep -q 'version: old' "$model" && [ ! -d "$T/data/model-backups" ] \
   && ok "nothing changed" || bad "stopped upgrade changed something: $(current)"
 printf 'version: old\nfixed\n' > "$model"
 echo fail > "$T/latest" # a second download would fail
 out=$("$P/bin/dosi-upgrade")
 expect "after the fix it goes through, without a second download" "$out" '"to":"0.3.1","changed":true,"models":{'
-expect "the file is reported" "$out" '"files": ["dosi/model.yaml"]'
-grep -q 'version: new' "$model" && grep -q 'version: old' "$T"/data/model-backups/*/dosi/model.yaml \
+expect "the file is reported" "$out" "\"files\": [\"$models/shop.yml\"]"
+grep -q 'version: new' "$model" && grep -q 'version: old' "$T"/data/model-backups/*/$models/shop.yml \
   && ok "rewritten, the original kept" || bad "rewrite or backup missing"
-grep -q 'version: old' "$T/proj/dosi/models/hub.yml" && ok "hub snapshot untouched" || bad "hub snapshot rewritten"
+grep -q 'version: old' "$T/proj/$models/hub.yml" && ok "hub snapshot untouched" || bad "hub snapshot rewritten"
 case "$(after_call)" in *"model files in its format"*) bad "told twice" ;; *) ok "told once" ;; esac
 
 reset 0.2.4 broken
@@ -195,7 +192,7 @@ expect "no format change: nothing to report" "$("$P/bin/dosi-upgrade")" '"change
 # Below the minimum the plugin replaces the release itself.
 min 0.2.1; reset 0.2.2 broken; min 0.2.3
 sh "$P/hooks/ensure-binary.sh" >/dev/null
-[ "$(current)" = 0.3.1 ] && grep -q 'version: old' "$T"/data/model-backups/*/dosi/model.yaml \
+[ "$(current)" = 0.3.1 ] && grep -q 'version: old' "$T"/data/model-backups/*/$models/shop.yml \
   && ok "automatic install backs up and goes on" || bad "automatic install: current $(current)"
 expect "the agent hears about it after its next call" "$(after_call)" "model files in its format"
 case "$(after_call)" in *"model files in its format"*) bad "notice repeated" ;; *) ok "notice given once" ;; esac

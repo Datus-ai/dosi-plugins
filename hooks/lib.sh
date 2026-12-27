@@ -66,13 +66,43 @@ dosi_data() {
 }
 
 dosi_project() {
-  printf '%s\n' "${CLAUDE_PROJECT_DIR:-$PWD}"
+  printf '%s\n' "${CLAUDE_PROJECT_DIR:-${DOSI_PROJECT_DIR:-$PWD}}"
+}
+
+# Where a project keeps its dosi files, from its root: the one place in this
+# plugin that says it. Datus uses the same folders. What is not shell asks
+# with dosi_layout.
+dosi_models=subject/semantic_models    # <data source>/<model>.yml
+dosi_ontology=subject/ontology         # ontologies, and their mappings
+dosi_decisions=decisions               # <name>/definition.decision
+dosi_connections=dosi-connections.yaml
+dosi_scratch=.dosi/build               # trial models, reference rows, notes
+dosi_old=dosi                          # all of them, before 0.3
+
+# The folders above as JSON: hooks/*.py, hooks/facts.ts and dsh/page.mjs.
+dosi_layout() {
+  printf '{"models":"%s","ontology":"%s","decisions":"%s","connections":"%s","scratch":"%s","old":"%s"}\n' \
+    "$dosi_models" "$dosi_ontology" "$dosi_decisions" "$dosi_connections" "$dosi_scratch" "$dosi_old"
+}
+
+# Whether the project has a model, a decision, or files in the old folder.
+dosi_has_model() {
+  [ -n "$(find "$(dosi_project)/$dosi_models" -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.json' \) 2>/dev/null | head -n 1)" ]
+}
+dosi_has_decision() {
+  [ -n "$(find "$(dosi_project)/$dosi_decisions" -maxdepth 2 -type f -name '*.decision' 2>/dev/null | head -n 1)" ]
+}
+dosi_has_old() {
+  for old in model.yaml ontology.yaml models decisions; do
+    [ -e "$(dosi_project)/$dosi_old/$old" ] && return 0
+  done
+  return 1
 }
 
 # Whether this project uses dosi. The hooks are installed for every project of
 # the user's, and have nothing to do in the others.
 dosi_in_project() {
-  [ -d "$(dosi_project)/dosi" ] || [ -f "$(dosi_project)/dosi-connections.yaml" ]
+  [ -f "$(dosi_project)/$dosi_connections" ] || [ -d "$(dosi_project)/$dosi_models" ] || dosi_has_old
 }
 
 # Where the binaries (dosi, dosi-server) live: each installed release in

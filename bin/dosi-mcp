@@ -5,21 +5,23 @@
 # model can be created and edited and connections changed without a
 # restart (dosi-server live mode, the default with --mcp-stdio).
 #
-#   model        dosi/model.yaml (+ dosi/ontology.yaml, dosi/mapping.yaml),
-#                relative to the project directory; none has to exist yet
-#   decisions    dosi/decisions/*.decision; the decision tools appear with the
-#                first one. Their Python functions run only when the user set
-#                DOSI_ALLOW_PROGRAM=true, which the server reads itself.
+#   models       every model of every data source, with the ontologies beside
+#                them (the folders are in hooks/lib.sh); none has to exist yet
+#   decisions    the decision tools appear with the first one. Their Python
+#                functions run only when the user set DOSI_ALLOW_PROGRAM=true,
+#                which the server reads itself.
 #   connections  discovered like the CLI does (./dosi-connections.yaml first)
 #   secrets      ~/.config/dosi/secrets.env fills ${VAR}s (optional)
+#
+# Arguments go to the server as they are: Codex, which may read the list of
+# tools only once, adds --mcp-static-catalog.
 #
 # The server talks JSON-RPC on stdout: nothing else may be printed there.
 self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DOSI_LIB_ROOT=$(dirname -- "$self_dir")
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
-proj=${CLAUDE_PROJECT_DIR:-${DOSI_PROJECT_DIR:-$PWD}}
-cd "$proj" 2>/dev/null || true
+cd "$(dosi_project)" 2>/dev/null || true
 
 # First run: the binaries may still be downloading. Start (or join) the
 # install and wait for it rather than failing the server at session start.
@@ -37,11 +39,10 @@ if ! dosi_bin_ready || [ ! -x "$server" ]; then
   exit 1
 fi
 
-# The ontology and its mapping are named even before they exist: the server
-# loads the model without them and picks them up once they are written.
-set -- --mcp-stdio --model dosi/model.yaml --ontology dosi/ontology.yaml \
-  --mapping dosi/mapping.yaml --env-file "$(dosi_secrets_file)"
-# The decisions go in the environment: a dosi from before them ignores the
-# variable, where an unknown flag would keep the whole server from starting.
-export DOSI_DECISIONS=dosi/decisions
-RUST_LOG=${RUST_LOG:-warn} exec "$server" "$@"
+# Variables of the session this one was started from must not add the ontology
+# of another model.
+unset DOSI_ONTOLOGY DOSI_MAPPING
+# The tools that write SQL without running it, for "show me the SQL".
+export DOSI_MCP_TOOLS="${DOSI_MCP_TOOLS:-compile}"
+RUST_LOG=${RUST_LOG:-warn} exec "$server" --mcp-stdio --model "$dosi_models" \
+  --decisions "$dosi_decisions" --env-file "$(dosi_secrets_file)" "$@"

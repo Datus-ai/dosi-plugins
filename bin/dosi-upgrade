@@ -9,6 +9,11 @@
 #                          {"from":"0.1.15","to":"0.1.16","changed":true,...}
 #   dosi-upgrade --force   the same, even when the model files have errors
 #                          under the new release
+#   dosi-upgrade --layout  what of the project's files is in the folder an
+#                          earlier plugin kept them in, and where it would go;
+#                          changes nothing
+#   dosi-upgrade --move    copies it there; hooks/move-project.py has the
+#                          options and the output of both
 #
 # When the new release changes the format of the project's model files, they
 # are checked first and nothing changes while they have errors (exit 4, JSON
@@ -22,6 +27,11 @@
 self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 DOSI_LIB_ROOT=$(dirname -- "$self_dir")
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
+
+case "${1:-}" in
+  --layout) shift; exec python3 "$DOSI_LIB_ROOT/hooks/move-project.py" "$@" ;;
+  --move) exec python3 "$DOSI_LIB_ROOT/hooks/move-project.py" "$@" ;;
+esac
 
 check=0
 [ "${1:-}" = --check ] && check=1

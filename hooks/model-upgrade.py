@@ -9,12 +9,12 @@ query) rewrites an old file, valid or not, and an older dosi can no longer
 read it. In order:
 
   1. find the files the new release would rewrite, by loading a copy
-  2. check them with `validate --no-migrate`, which changes nothing
+  2. check the project, which changes nothing
   3. with --stop-on-errors and errors: stop here, exit 1, nothing changed
   4. back the files up, then rewrite them with a normal `validate`
 
-Prints a JSON report; prints nothing when no file changes format. Hub
-snapshots (dosi/models/) are left alone: their bytes must match the lock.
+Prints a JSON report; prints nothing when no file changes format. Files the
+Semantic Hub lock names are left alone: their bytes must match it.
 """
 import importlib.util
 import json
@@ -32,15 +32,10 @@ spec = importlib.util.spec_from_file_location("model_state", HOOKS / "model-stat
 model_state = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(model_state)
 
-ENV = {k: v for k, v in os.environ.items()
-       if k not in {"DOSI_MODEL", "DOSI_ONTOLOGY", "DOSI_MAPPING", "DOSI_DECISIONS"}}
-
-
-def validate(dosi, project, *args):
-    """The errors `dosi validate` reports; empty when the documents are valid."""
-    proc = subprocess.run([dosi, "validate", *args], cwd=project, env=ENV,
-                          capture_output=True, text=True, timeout=50)
-    return (proc.stderr + proc.stdout).strip()[:4000] if proc.returncode else ""
+def load(dosi, project, path):
+    """A normal load of one file: it rewrites one in an older format."""
+    subprocess.run([dosi, "validate", "--model", str(path)], cwd=project, env=model_state.plain_env(),
+                   capture_output=True, text=True, timeout=50)
 
 
 def old_format(dosi, project, files):
@@ -53,23 +48,10 @@ def old_format(dosi, project, files):
             shutil.copyfile(path, copy)
         for path in files:
             copy = Path(tmp) / path.relative_to(project)
-            validate(dosi, tmp, "--model", str(copy))
+            load(dosi, tmp, copy)
             if copy.read_bytes() != path.read_bytes():
                 found.append(path)
     return found
-
-
-def together(project):
-    """Arguments for the project's documents as one: a renamed or stricter
-    name in the model can break the ontology, the mapping or a decision."""
-    base = project / "dosi"
-    args = []
-    for flag, name in (("--model", "model.yaml"), ("--ontology", "ontology.yaml"), ("--mapping", "mapping.yaml")):
-        if (base / name).is_file():
-            args += [flag, str(base / name)]
-    if any((base / "decisions").glob("*.decision")):
-        args += ["--decisions", str(base / "decisions")]
-    return args if len(args) > 2 and (base / "model.yaml").is_file() else []
 
 
 def uncommitted(project, path):
@@ -85,21 +67,18 @@ def uncommitted(project, path):
 def main():
     dosi, old, new, backups = sys.argv[1:5]
     stop = "--stop-on-errors" in sys.argv[5:]
-    project = Path(os.environ.get("CLAUDE_PROJECT_DIR") or os.getcwd()).resolve()
-    files = model_state.under_dosi(project, model_state.SUFFIXES)
-    if os.environ.get("DOSI_MODEL"):
-        files.add((project / os.environ["DOSI_MODEL"]).resolve())
-    files = old_format(dosi, project, sorted(
-        p for p in files if p.is_file() and p.is_relative_to(project) and p.parent != model_state.hub(project)))
+    project = model_state.project_dir()
+    tracked = model_state.tracked(project)
+    files = old_format(dosi, project, [p for p in model_state.documents(project) if p not in tracked])
     if not files:
         return 0
 
     def name(path):
         return str(path.relative_to(project))
 
-    errors = {name(p): e for p in files if (e := validate(dosi, project, "--no-migrate", "--model", str(p)))}
-    if not errors and (args := together(project)) and (e := validate(dosi, project, "--no-migrate", *args)):
-        errors["dosi/ (all documents together)"] = e
+    errors = {}
+    for problem in model_state.problems(project, dosi) or []:
+        errors.setdefault(", ".join(problem["files"]) or "the project", []).append(problem["text"])
     report = {"project": str(project), "from": old, "to": new, "files": [name(p) for p in files],
               "errors": errors, "rewritten": False}
     if errors and stop:
@@ -114,7 +93,7 @@ def main():
         shutil.copy2(path, copy)
     report["backup"] = str(backup)
     for path in files:
-        validate(dosi, project, "--model", str(path))
+        load(dosi, project, path)
     report["rewritten"] = True
     if "--notify" in sys.argv[5:]:
         # Nobody waits for this output (an automatic install): model-state.py
@@ -130,5 +109,5 @@ if __name__ == "__main__":
     try:
         sys.exit(main())
     except (OSError, ValueError, subprocess.TimeoutExpired) as exc:
-        print(json.dumps({"errors": {"model-upgrade": str(exc)}, "rewritten": False}))
+        print(json.dumps({"errors": {"model-upgrade": [str(exc)]}, "rewritten": False}))
         sys.exit(1)

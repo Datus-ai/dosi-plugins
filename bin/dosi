@@ -13,9 +13,8 @@ DOSI_LIB_ROOT=$(dirname -- "$self_dir")
 
 want=$(dosi_min_version)
 
-# The project's model and ontology without --model: a model written earlier
-# in this session is not in the env file SessionStart wrote.
-proj=${CLAUDE_PROJECT_DIR:-$PWD}
+# Without --model, the project's models; dosi finds the ontologies beside them.
+proj=$(dosi_project)
 explicit_input=false
 decision=false
 for arg in "$@"; do
@@ -28,28 +27,15 @@ for arg in "$@"; do
   esac
 done
 # Explicit inputs retain explicit companions, without unrelated project defaults.
-if [ "$explicit_input" = false ] && [ -z "${DOSI_MODEL:-}" ] && [ -f "$proj/dosi/model.yaml" ]; then
-  DOSI_MODEL="$proj/dosi/model.yaml"; export DOSI_MODEL
-fi
-if [ "$explicit_input" = false ] && [ -z "${DOSI_ONTOLOGY:-}" ] && [ -f "$proj/dosi/ontology.yaml" ]; then
-  DOSI_ONTOLOGY="$proj/dosi/ontology.yaml"; export DOSI_ONTOLOGY
-fi
-if [ "$explicit_input" = false ] && [ -z "${DOSI_MAPPING:-}" ] && [ -f "$proj/dosi/mapping.yaml" ]; then
-  DOSI_MAPPING="$proj/dosi/mapping.yaml"; export DOSI_MAPPING
+if [ "$explicit_input" = false ] && [ -z "${DOSI_MODEL:-}" ] && [ -d "$proj/$dosi_models" ]; then
+  DOSI_MODEL="$proj/$dosi_models"; export DOSI_MODEL
 fi
 
 # The project's decisions, for `dosi decision` and, with the project's own
-# model and at least one decision, for `dosi validate`.
-if [ -z "${DOSI_DECISIONS:-}" ]; then
-  set_decisions=$decision
-  if [ "$explicit_input" = false ]; then
-    for file in "$proj"/dosi/decisions/*.decision; do
-      [ -f "$file" ] && set_decisions=true
-    done
-  fi
-  if [ "$set_decisions" = true ]; then
-    DOSI_DECISIONS="$proj/dosi/decisions"; export DOSI_DECISIONS
-  fi
+# models and at least one decision, for `dosi validate`.
+if [ -z "${DOSI_DECISIONS:-}" ] \
+   && { [ "$decision" = true ] || { [ "$explicit_input" = false ] && dosi_has_decision; }; }; then
+  DOSI_DECISIONS="$proj/$dosi_decisions"; export DOSI_DECISIONS
 fi
 
 # Connection secrets the user keeps outside the project (optional): the
