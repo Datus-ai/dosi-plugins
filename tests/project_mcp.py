@@ -102,6 +102,12 @@ def main():
     with tempfile.TemporaryDirectory(prefix="dosi-project-") as directory:
         root = Path(directory).resolve()
         plugin = root / ".codex/plugins/cache/dosi-plugins/dosi/local"
+        # What an earlier install left: not to be started, whatever its name.
+        before = plugin.parent / "0-before/bin/dosi-mcp"
+        before.parent.mkdir(parents=True)
+        before.write_text("#!/bin/sh\nexit 1\n")
+        before.chmod(0o755)
+        os.utime(before.parent, (1, 1))
         shutil.copytree(ROOT, plugin, ignore=shutil.ignore_patterns(".git", "__pycache__"))
         env = {"HOME": str(root), "PATH": os.environ["PATH"], "DOSI_DEV_BIN_DIR": str(Path(os.environ["DOSI_DEV_BIN_DIR"]).resolve()),
                "DOSI_MODEL_STATE_DIR": str(root / "state"), "DOSI_NO_TELEMETRY": "1"}

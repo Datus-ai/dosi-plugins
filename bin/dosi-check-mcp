@@ -5,10 +5,11 @@
 
 Starts each dosi-server the file names, from the current directory, as an
 agent with the file would, and asks whether it could decide: it offers the tool,
-its models load, each decision finds what it reads in them, and its Python
-functions may run. It decides nothing, asks the warehouse nothing and leaves no
-log. Whether the warehouse answers is for `dosi connection test <name>`. Exits
-non-zero when something is missing.
+its models load, each decision finds what it reads in them, the connection it
+runs on has all it needs, and its Python functions may run. It decides nothing,
+asks the warehouse nothing, leaves no log and rewrites no model. Whether the
+warehouse answers is for `dosi connection test <name>`. Exits non-zero when
+something is missing.
 """
 import json
 import os
@@ -19,6 +20,8 @@ import subprocess
 import sys
 import threading
 
+LIB = Path(__file__).resolve().parents[1] / "hooks/lib.sh"
+
 
 def option(server, name):
     """What the server is given for --<name>, in its arguments or its environment."""
@@ -28,7 +31,7 @@ def option(server, name):
             return args[i + 1]
         if arg.startswith(f"--{name}="):
             return arg.partition("=")[2]
-    return server.get("env", {}).get(f"DOSI_{name.upper()}")
+    return server.get("env", {}).get(f"DOSI_{name.upper().replace('-', '_')}")
 
 
 def decisions_of(server):
@@ -46,16 +49,56 @@ def decisions_of(server):
     return found
 
 
-def validate(server, env):
+def beside(server, env):
+    """Runs the dosi beside the server on the server's files. As the server does,
+    it takes from an --env-file what the environment does not set."""
+    dosi = Path(shutil.which(server["command"], path=env.get("PATH"))).with_name("dosi")
+    files = {f"DOSI_{name.upper()}": value for name in ("model", "ontology", "mapping", "decisions", "connections")
+             if (value := option(server, name))}
+    env = {**env, **files, "DOSI_SECRETS_FILE": option(server, "env-file") or os.devnull}
+    return lambda *args: subprocess.run(["sh", "-c", '. "$1"; dosi_load_secrets; shift; exec "$@"', "sh", LIB, dosi, *args],
+                                        env=env, capture_output=True, text=True, timeout=60)
+
+
+def validate(dosi):
     """What `dosi validate` finds in the server's models and decisions: the
     tools say of a decision only when it runs that a metric is missing."""
-    path = shutil.which(server["command"], path=env.get("PATH"))
-    dosi = Path(path).with_name("dosi")
-    named = [(f"--{name}", option(server, name)) for name in ("model", "ontology", "mapping", "decisions")]
-    done = subprocess.run([str(dosi), "validate", *(part for pair in named if pair[1] for part in pair)],
-                          env=env, capture_output=True, text=True, timeout=60)
+    done = dosi("validate", "--no-migrate")
     said = (done.stdout + done.stderr).strip().replace("\n", "\n    ")
     return [f"dosi validate: {said}"] if done.returncode else []
+
+
+def unready(dosi, decisions):
+    """The decisions whose connection is missing, or lacks something it needs.
+    One runs on the connection named like the data source of the metrics it
+    reads; for a model outside the folders of a project, on the default or only one."""
+    def read(*args):
+        return json.loads(dosi(*args, "--format", "json").stdout)
+
+    listed = read("connection", "list")
+    if not isinstance(listed, list):
+        return [f"dosi connection list: {listed['message']}"]
+    connections = {c["name"]: c for c in listed}
+    default = next((c["name"] for c in listed if c["default"] or len(listed) == 1), None)
+    sources = {s["datasource"] for s in read("validate", "--no-migrate").get("datasources", []) if s["datasource"]}
+    of_metric = {}
+    if len(sources) > 1:
+        for metric in read("list", "metrics"):
+            of_metric.setdefault(metric["name"], set()).add(metric["datasource"])
+    problems = []
+    for decision in decisions:
+        needs = sources or {default}
+        if len(sources) > 1:
+            reads = read("decision", "show", decision)["reads"]["metrics"]
+            needs = set().union(*(of_metric[metric["metric"]] for metric in reads)) or sources
+        for name in needs:
+            found = connections.get(name)
+            if not found:
+                problems.append(f"{decision} has no connection to run on: " + (f"none is named {name}" if name else "none is the default"))
+            elif not found["available"]:
+                problems.append(f"{decision} runs on the connection {name}, which is not ready: "
+                                + " ".join([found["code"], *found.get("missing_env", [])]))
+    return problems
 
 
 def ask(server, decisions):
@@ -85,11 +128,12 @@ def ask(server, decisions):
         send({"method": "notifications/initialized"})
         if "run_decision" not in [tool["name"] for tool in call(2, "tools/list", {})["tools"]] or not decisions:
             problems.append("it offers no decision to run (--decisions?)")
-        result = call(3, "tools/call", {"name": "list_metrics", "arguments": {}})
+        result = call(3, "tools/call", {"name": "list_models", "arguments": {}})
         if result.get("isError"):
-            problems.append("list_metrics: " + result["content"][0]["text"].replace("\n", "\n    "))
+            problems.append("list_models: " + result["content"][0]["text"].replace("\n", "\n    "))
         else:
-            problems += validate(server, env)
+            dosi = beside(server, env)
+            problems += validate(dosi) or ([] if option(server, "db") else unready(dosi, decisions))
         programs = "--allow-program" in server.get("args", []) or says_yes(server.get("env", {}).get("DOSI_ALLOW_PROGRAM"))
         problems += [f"{name} calls Python functions, which this server refuses (--allow-program)"
                      for name, uses in decisions.items() if uses and not programs]

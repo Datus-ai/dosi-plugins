@@ -107,7 +107,7 @@ export async function refresh($: EngineInterface, force = false): Promise<DosiFa
     const [ds, ms, val, lin] = await Promise.all([
       dosi($, root, ['list', 'datasets']),
       dosi($, root, ['list', 'metrics']),
-      dosi($, root, ['validate']),
+      dosi($, root, ['validate', '--no-migrate']),
       lineage($, root, layout, models),
     ])
     const code = (ds as { code?: string } | undefined)?.code

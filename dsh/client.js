@@ -80,6 +80,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     tryFresh: 'Query a connection',
     tryDay: 'As of',
     tryConnection: 'Connection',
+    tryChoose: 'Choose one',
     tryNoData: 'There is no run on record and no usable connection to try it with.',
     tryRun: 'Try',
     trying: 'Deciding…',
@@ -203,6 +204,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     tryFresh: '查询数据连接',
     tryDay: '截止日期',
     tryConnection: '连接',
+    tryChoose: '请选择',
     tryNoData: '还没有执行记录，也没有可用的数据连接，暂时不能试算。',
     tryRun: '试算',
     trying: '正在计算…',
@@ -595,13 +597,16 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
   }
 
   /** Other values for the parameters, over a run on record or a fresh query. */
-  function Try({ node, connections, sessionId, onResult, t }) {
+  function Try({ node, connections, dataSource, sessionId, onResult, t }) {
     const written = Object.fromEntries(node.params.map(p => [p.name, p.value]))
     const usable = connections.filter(c => !c.code)
     const [values, setValues] = useState(written)
     const [from, setFrom] = useState(node.runs[0]?.id ?? '')
     const [day, setDay] = useState(() => new Date().toLocaleDateString('sv'))
-    const [connection, setConnection] = useState((usable.find(c => c.isDefault) ?? usable[0])?.name ?? '')
+    // Of the model's own data source, or the user's choice: another one could hold other data under the same names.
+    const own = usable.find(c => c.name === dataSource)?.name ?? ''
+    const [chosen, setChosen] = useState('')
+    const connection = usable.some(c => c.name === chosen) ? chosen : own
     const [allowed, setAllowed] = useState(false)
     const [state, setState] = useState({ busy: false, error: '', same: false, tried: '' })
     const changed = Object.entries(values).filter(([name, value]) => value !== written[name])
@@ -642,8 +647,9 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
         node.runs.map(run => h('option', { key: run.id, value: run.id }, t('tryRecorded', { day: run.day }) + (run.label ? ` · ${run.label}` : ''))),
         usable.length > 0 && h('option', { value: '' }, t('tryFresh')))),
       !from && h('label', null, h('span', null, t('tryDay')), h('input', { type: 'date', value: day, required: true, disabled: state.busy, onChange: e => change(setDay)(e.target.value) })),
-      !from && usable.length > 1 && h('label', null, h('span', null, t('tryConnection')),
-        h('select', { value: connection, disabled: state.busy, onChange: e => change(setConnection)(e.target.value) }, usable.map(c => h('option', { key: c.name, value: c.name }, c.name)))),
+      !from && (usable.length > 1 || !own) && h('label', null, h('span', null, t('tryConnection')),
+        h('select', { value: connection, required: true, disabled: state.busy, onChange: e => change(setChosen)(e.target.value) },
+          !own && h('option', { value: '' }, t('tryChoose')), usable.map(c => h('option', { key: c.name, value: c.name }, c.name)))),
       node.programs.length > 0 && h('label', { className: 'dosi-consent' }, h('input', { type: 'checkbox', checked: allowed, onChange: e => setAllowed(e.target.checked) }),
         h('span', null, t('tryPrograms', { names: node.programs.join(', ') }))),
       h('div', { className: 'dosi-line' },
@@ -673,7 +679,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
       h(Flow, { tree: node.tree, params: node.params.map(p => ({ ...p, value: result?.values[p.name] ?? p.value })), counts, t }),
       result?.tried.errors > 0 && h('p', { className: 'dosi-bad' }, t('runErrors', { n: result.tried.errors })),
       result?.tried.missed.length > 0 && h('p', { className: 'dosi-bad' }, t('runMissed', { n: result.tried.missed.length })),
-      node.params.length > 0 && h(Try, { key: node.digest, node, connections: facts.connections, sessionId, onResult: setResult, t }),
+      node.params.length > 0 && h(Try, { key: node.digest, node, connections: facts.connections, dataSource: facts.model.dataSource, sessionId, onResult: setResult, t }),
       part(t('appliesTo'), h(Links, { ids: [subject], graph, open })),
       node.where && part(t('only'), h('code', null, node.where)),
       node.lets.length > 0 && part(t('values'), h('ul', { className: 'dosi-fields' }, node.lets.map(l => h('li', { key: l.name }, h('code', null, l.name), h('code', { className: 'dosi-dim' }, ` = ${l.expr}`))))),

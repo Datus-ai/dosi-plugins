@@ -62,7 +62,7 @@ try {
   write('dosi-connections.yaml', `datasources:\n  local: {type: duckdb, uri: "${project}/shop.duckdb", default: true}\n`)
   write(main, shop)
   facts = await pageFacts(project, '', '')
-  assert.deepEqual([facts.models, facts.model.path, facts.model.errors], [[main], main, []])
+  assert.deepEqual([facts.models, facts.model.path, facts.model.dataSource, facts.model.errors], [[main], main, 'local', []])
   assert.deepEqual(names(facts, 'metric'), ['revenue'])
   assert.deepEqual(await pageFacts(project, main, facts.signature), { signature: facts.signature })
 

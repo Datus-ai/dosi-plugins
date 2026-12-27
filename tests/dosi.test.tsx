@@ -115,7 +115,7 @@ function project(on: On, world: World) {
       return ok([JSON.stringify(LAYOUT), ...(world.models ?? [SHOP]).map((path, i) => `${i} 9 ${path}`)].join('\n'))
     }
     if (argv.endsWith('list metrics')) return ok(world.metrics ?? METRICS)
-    if (argv.endsWith('validate')) {
+    if (argv.endsWith('validate --no-migrate')) {
       const findings = [...(world.issues ?? []), { severity: 'warning', code: 'w', location: 'y', message: 'z' }]
       return ok({ valid: !world.issues, datasources: [{ datasource: 'local', findings }] })
     }

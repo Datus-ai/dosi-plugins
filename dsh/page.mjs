@@ -11,7 +11,7 @@ import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
 import { copyFile, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
-import { basename, dirname, join } from 'node:path'
+import { basename, dirname, join, relative } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
@@ -245,7 +245,7 @@ async function modelFacts(project, path, ontology, alone) {
     }
     const args = ['--model', join(dir, path), ...(ontology.length ? ['--ontology', join(dir, LAYOUT.ontology)] : [])]
     const clean = text => text?.replaceAll(`${dir}/`, '')
-    const checked = await dosi(project, [...args, 'validate'])
+    const checked = await dosi(project, [...args, 'validate', '--no-migrate'])
     if (checked.status === 3) return null
     let { errors, warnings } = findingsOf(checked.json)
     if (checked.status !== 0 && !errors.length) errors = [{ message: checked.json?.message ?? checked.text ?? 'dosi did not finish' }]
@@ -260,7 +260,9 @@ async function modelFacts(project, path, ontology, alone) {
       graph.nodes.push(decision)
     }
     if (ontology.length) graph.nodes.push(...await conceptsOf(project, args))
-    return { path, errors, warnings, ...graph }
+    // The data source, by its folder: a decision about this model runs on the connection of that name.
+    const [dataSource, ...file] = relative(LAYOUT.models, path).split('/')
+    return { path, dataSource: file.length ? dataSource : '', errors, warnings, ...graph }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }

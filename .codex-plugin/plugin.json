@@ -14,7 +14,7 @@
       "command": "sh",
       "args": [
         "-c",
-        "for f in \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/*/dosi/*/bin/dosi-mcp; do [ -x \"$f\" ] && exec \"$f\" --mcp-static-catalog; done; echo 'dosi-mcp: plugin not found under CODEX_HOME/plugins/cache' >&2; exit 1"
+        "d=$(ls -td \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/*/dosi/*/bin 2>/dev/null | head -n 1); [ -x \"$d/dosi-mcp\" ] && exec \"$d/dosi-mcp\" --mcp-static-catalog; echo 'dosi-mcp: plugin not found under CODEX_HOME/plugins/cache' >&2; exit 1"
       ],
       "env_vars": [
         "CODEX_HOME",
