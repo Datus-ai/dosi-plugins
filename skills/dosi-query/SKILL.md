@@ -1,8 +1,6 @@
 ---
 name: dosi-query
 description: Answer any question about the user's data — totals, trends, comparisons, breakdowns, rankings, shares, lists of records, or the SQL of such a query — from the project's semantic model instead of SQL written by hand. Use it in a project that has semantic models or a dosi connection, before any other way of reading the data. For why a number changed use dosi-attribution.
-allowed-tools:
-  - Bash(dosi *)
 ---
 
 # Answer data questions with dosi

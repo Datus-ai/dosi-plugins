@@ -8,21 +8,26 @@
 #   * the plugin's skills (dosi:*), and reading its own files and dosi's
 #     bundled examples;
 #   * writing models, ontologies, decisions and scratch files with the file
-#     editor, except Python: that is code a decision may run;
-#   * one plain command of the plugin's (dosi, dosi-upgrade except its --move,
-#     which writes files the user has to agree to): quoted arguments are fine, but no $,
-#     backquote, redirection, pipe, chaining, glob, second line, or path
-#     outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not a path), and
-#     no connection config or secrets file: an error can quote a line.
-#     `--allow-program` runs the project's Python: it always takes the user's
-#     yes, or DOSI_ALLOW_PROGRAM=true and the normal permission flow;
+#     editor, except Python: that is code a decision may run. The folder has to
+#     be in the project, also where a link leads somewhere else;
+#   * one plain command of the plugin's (dosi, dosi-upgrade): quoted arguments
+#     are fine, but no $, backquote, redirection, pipe, chaining, glob, second
+#     line, or path outside the project (a period YYYY-MM-DD..YYYY-MM-DD is not
+#     a path), and no connection config or secrets file: an error can quote a
+#     line. Nor what does more than read: `dosi-upgrade --move`, any `--out`, a
+#     policy library or its settings (native code, loaded by dosi), and
+#     `decision run` without `--no-log`, which leaves a record as run_decision
+#     does. `--allow-program` runs the project's Python: it always takes the
+#     user's yes, or DOSI_ALLOW_PROGRAM=true and the normal permission flow;
 #   * writing dosi-connections.yaml with a quoted here-document (the file
 #     editor sends the user's later edits, a password too, back to the
 #     conversation), optionally followed
 #     by one plain plugin command as above, after `&&` on its first line or on
 #     the line after it; `echo dosi-connections.yaml >> .gitignore`, and
 #     `mkdir -p` of the scratch folder.
-# Everything else goes through the normal permission prompt.
+# Everything else goes through the normal permission prompt. The skills list no
+# dosi command in their allowed-tools: that would let through what is left to
+# the user here.
 DOSI_LIB_ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
 . "$DOSI_LIB_ROOT/hooks/lib.sh"
 
@@ -59,7 +64,10 @@ plain_command() {
       if (n == 1 && (quoted || w !~ /^(dosi|dosi-upgrade)$/)) refuse()
       t = w; gsub(range, "D", t)
       if (t ~ /\.\./ || t ~ /^[\/~]/ || t ~ /^-[^ =]*=[\/~]/) refuse()
-      if (w ~ /^--allow-program/ || w == "--move") refuse()
+      if (w ~ /^--(allow-program|move|out|policy-library|policy-config)(=|$)/) refuse()
+      if (w == "decision") decision = 1
+      else if (decision && w == "run") run = 1
+      else if (w == "--no-log") nolog = 1
       if (" " w " " ~ guarded) refuse()
       w = ""; open = 0; quoted = 0
     }
@@ -81,7 +89,21 @@ plain_command() {
       }
       word()
     }
-    END { print (n > 0 ? verdict : "no") }'
+    END { print (n > 0 && !(run && !nolog) ? verdict : "no") }'
+}
+
+# Whether the file $1, which need not exist yet, is in the project where a link
+# in its path, or the file itself, leads.
+in_project() {
+  [ -L "$1" ] && return 1
+  dir=$(dirname "$1")
+  until [ -d "$dir" ]; do
+    [ -L "$dir" ] && return 1
+    dir=$(dirname "$dir")
+  done
+  root=$(CDPATH= cd -P -- "$(dosi_project)" 2>/dev/null && pwd -P) || return 1
+  case "$(CDPATH= cd -P -- "$dir" 2>/dev/null && pwd -P)/" in "$root"/*) return 0 ;; esac
+  return 1
 }
 
 # "yes" when $1 runs dosi with --allow-program: a word of a command is dosi, and
@@ -173,8 +195,8 @@ case "$tool" in
     file=${file#"$(dosi_project)"/}
     case "$file" in
       *..*|*.py) exit 0 ;;
-      "$dosi_models"/*|"$dosi_ontology"/*|"$dosi_scratch"/*) allow "dosi project file" ;;
-      "$dosi_decisions"/*.decision|"$dosi_decisions"/*.check) allow "dosi decision" ;;
+      "$dosi_models"/*|"$dosi_ontology"/*|"$dosi_scratch"/*|"$dosi_decisions"/*.decision|"$dosi_decisions"/*.check)
+        in_project "$(dosi_project)/$file" && allow "dosi project file" ;;
     esac ;;
   Bash)
     cmd=$(printf '%s' "$payload" | json_get command)

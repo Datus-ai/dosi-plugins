@@ -1,12 +1,6 @@
 ---
 name: dosi-upgrade
 description: Check or update the dosi engine this plugin runs, and move a project's files out of the dosi/ folder an earlier version of the plugin kept them in. Use when the user asks which dosi version is installed, whether there is a newer one, or to upgrade or update dosi, or when a project has models only in dosi/.
-allowed-tools:
-  - Bash(dosi-upgrade)
-  - Bash(dosi-upgrade --check)
-  - Bash(dosi-upgrade --force)
-  - Bash(dosi-upgrade --layout *)
-  - Bash(dosi-upgrade --layout)
 ---
 
 # Check and update dosi
@@ -65,8 +59,16 @@ reads the old folder.
 4. Say in two lines what moved. The originals are still in `dosi/`: offer to
    remove them once the user has seen that everything works, and to commit the
    new files. Do either only when they agree. A script, a schedule or an MCP
-   configuration of theirs that names an old path has to change; look for them
-   (`grep -rn "dosi/" .`) and say which.
+   configuration of theirs that names an old path has to change. This lists the
+   files that may, by name only, and leaves out those that hold connections or
+   passwords and the records of runs:
+
+   ```bash
+   grep -rl --exclude-dir=.git --exclude-dir=.dosi --exclude='dosi-connections.y*ml' --exclude=profiles.yml --exclude='.env*' --exclude='secrets*' "dosi/" .
+   ```
+
+   Look into the scripts, schedules and configurations among them, and say
+   which name an old path.
 5. Mend what `errors` names, as after any edit, and go back to what the user
    asked.
 

@@ -4,12 +4,17 @@
 
 Identify the model file and metric the user means. Record the current
 definition and any local edits before running tools that may rewrite the
-file. Validate the starting model so you can distinguish existing problems
-from regressions. Use a working copy for trials or automatic migrations
-that would otherwise change unrelated content.
+file. Validate the starting model with `dosi validate --no-migrate`, which
+rewrites nothing, so you can distinguish existing problems from
+regressions. Use a working copy for trials or automatic migrations that
+would otherwise change unrelated content.
 
 Before a change that could affect consumers, use
-`dosi --model <file> lineage dump` to trace direct and indirect dependents.
+`dosi lineage dump --datasource <data source>` to trace direct and indirect
+dependents. It reads one model. When the data source has several, or the
+models are not in folders of data sources, name the file with `--model`
+instead; that rewrites a file in an older format, so name a copy of such a
+file in `.dosi/build/`.
 Check named references in other metrics, stored tables, the mappings of an
 ontology and decisions. Review relevant local reports or
 queries when available. An upstream view alone cannot show who uses the

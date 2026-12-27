@@ -70,9 +70,21 @@ check allow 'mkdir -p .dosi/build'
 check allow 'mkdir -p /work/proj/.dosi/build'
 check ask 'mkdir -p .dosi/build && rm -rf ~'
 check ask 'mkdir -p /tmp/x'
-# Decisions: runs and reviews are dosi commands; a period is not a path.
-check allow 'dosi decision run store_check --connection warehouse --as-of 2026-10-19..2026-11-30 --every 1w --name base --format json'
-check allow 'dosi decision run store_check --replay .dosi/production/store_check --param floor=0.8'
+# What does more than read, inside the project too.
+check ask 'dosi --policy-library ./libduckdb.dylib --policy-config policy.yml query --metrics revenue --execute'
+check ask 'dosi query --metrics revenue --policy-library=./lib.so'
+check ask 'dosi query --metrics revenue --"policy-config" policy.yml'
+check ask 'dosi migrate conf --from dbt --out .dosi/build/test.yaml'
+check ask 'dosi lineage dump --out report.json'
+check ask 'dosi lineage view --no-open --out=.dosi/build/lineage.html'
+check allow 'dosi lineage dump --datasource local'
+# Decisions: trials and reviews are dosi commands; a period is not a path. A run
+# without --no-log leaves a record, as run_decision does.
+check allow 'dosi decision run store_check --no-log --connection warehouse --as-of 2026-10-19..2026-11-30 --every 1w --format json'
+check allow 'dosi decision --decisions decisions run store_check --replay .dosi/production/store_check --param floor=0.8 --no-log'
+check ask 'dosi decision run store_check --connection warehouse --production --label v1'
+check ask 'dosi decision --decisions decisions "run" store_check --replay .dosi/production/store_check'
+check ask 'dosi decision run store_check --label=--no-log'
 check allow 'dosi decision check .dosi/production/store_check --connection warehouse --expect "WARNING.avg(net_sales(time_range: next 7 days) / sales) >= 1"'
 check allow 'dosi decision check .dosi/production/store_check --expect-file decisions/store_check/goal.check --connection warehouse'
 check allow 'dosi decision rows .dosi/production/store_check --outcome WARNING --show "net_sales(time_range: next 7 days) / sales" --connection warehouse'
@@ -138,5 +150,20 @@ for file in decisions/credit/card.py "$proj/decisions/credit/card.py" .dosi/buil
   subject/notes.md dosi/model.yaml /elsewhere/subject/semantic_models/wh/shop.yml subject/semantic_models/../../x.yml; do
   decide normal '' "$(write "$file")"
 done
+# A link leads out of the project: its folder, one above it, or the file itself.
+outside=$(mktemp -d)
+mkdir -p "$proj/subject/semantic_models/real" "$proj/subject/semantic_models/shared"
+ln -s "$outside" "$proj/subject/semantic_models/wh"
+ln -s "$outside/gone" "$proj/subject/semantic_models/gone"
+ln -s "$outside/shop.yml" "$proj/subject/semantic_models/real/shop.yml"
+ln -s real "$proj/subject/semantic_models/alias"
+for file in "$proj/subject/semantic_models/wh/shop.yml" subject/semantic_models/wh/new/shop.yml \
+  subject/semantic_models/gone/shop.yml subject/semantic_models/real/shop.yml; do
+  decide normal '' "$(write "$file")"
+done
+for file in subject/semantic_models/real/other.yml subject/semantic_models/alias/other.yml; do
+  decide allow '' "$(write "$file")"
+done
+rm -r "$outside"
 rm -rf "$proj"
 [ $fails -eq 0 ] && echo "allow-dosi.sh: all cases pass" || exit 1

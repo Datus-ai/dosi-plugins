@@ -1,8 +1,6 @@
 ---
 name: dosi-view
 description: Show how a metric is computed and where its data comes from — metric lineage (tables → datasets → metrics → derived metrics), and the ontology's concept graph when one exists. Use when the user asks "how is X calculated", "where does this number come from", "what depends on this table", or asks to see the lineage, the model or the ontology graph.
-allowed-tools:
-  - Bash(dosi *)
 ---
 
 # Show lineage and graphs
@@ -51,8 +49,9 @@ the path. Without a display (SSH, container) use `dosi lineage view
 folder to be there: `mkdir -p .dosi/build` creates it. When an ontology
 exists, the same page shows the concept layer. Add `--redact-sql`
 when the page will be shared. The graph is of one model: in a project with
-several, name its file with `--model`, or its data source with `--datasource`
-when that has only the one.
+several, name its data source with `--datasource`, or its file with `--model`
+when that has several. `--model` rewrites a file in an older format: name a
+copy of such a file in `.dosi/build/`.
 
 "What depends on table X?": `dosi lineage dump --out .dosi/build/lineage.json`,
 then follow the edges forward from `table:<schema.table>`.

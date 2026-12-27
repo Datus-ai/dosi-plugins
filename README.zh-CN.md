@@ -265,7 +265,7 @@ dosi 的 MCP 工具标记为只读，Codex 调用时不必逐次确认，在 `co
 | `skills/dosi-decision` | 在指标上编写决策、对比各版本、上线执行，并复盘后来的效果 |
 | `skills/dosi-upgrade` | 告诉你当前运行的 dosi 版本，并在你要求时安装新版本。新版本如果改了模型文件格式，会先检查文件、做好备份，再告诉你改了什么。也负责把项目文件从旧的 `dosi/` 目录搬出来 |
 | `agents/dosi-modeler`、`agents/dosi-ontologist` | 在你要求时，在后台完成建模或构建 ontology |
-| `hooks/` | 安装最新版 dosi，告诉 Agent 项目当前的状态，校验每次模型修改，并让 dosi 自己的命令不弹确认（Claude Code）。在没有用到 dosi 的项目里什么也不做。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
+| `hooks/` | 安装最新版 dosi，告诉 Agent 项目当前的状态，校验每次模型修改，并让 dosi 的只读命令不弹确认（Claude Code）。在没有用到 dosi 的项目里什么也不做。`register.tsx` 是 Claude Code 界面：状态栏、`/dosi`、提示条、血缘面板和结果表格 |
 | `bin/dosi` | 运行插件装好的 dosi：第一次使用时装最新版，且不低于 `DOSI_MIN_VERSION`。在对话里说“升级 dosi”（`bin/dosi-upgrade`）即可更新到更新的版本 |
 | `bin/dosi-check-mcp` | 启动一份 MCP 配置里写的 dosi-server，说明它能不能执行决策、还缺什么 |
 | `.claude-plugin/`、`.codex-plugin/`、`dsh/` | 各个智能体加载的部分：Claude Code 和 Codex 的插件清单，以及带 **Dosi** 页面的 DeepSeek Harness 插件。三者共用上面的 skill 和校验 |

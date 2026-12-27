@@ -1,8 +1,6 @@
 ---
 name: dosi-modeling
 description: Build and maintain semantic models (Apache Ossie), including models pulled from Semantic Hub. Use to define datasets, relationships and metrics, add, revise, copy, rename, move or remove metrics, turn ETL or report SQL into metrics, repair a model that does not validate, check results against reference numbers, or build a missing model for a data question.
-allowed-tools:
-  - Bash(dosi *)
 ---
 
 # Build and change the semantic model

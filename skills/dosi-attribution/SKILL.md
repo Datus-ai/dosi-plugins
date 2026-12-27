@@ -1,8 +1,6 @@
 ---
 name: dosi-attribution
 description: Explain why a metric changed between two periods — why revenue dropped, what drove an increase, which regions, products or customers account for it — by splitting the change into parts that add up to it. Use it for root-cause, contribution and drill-down questions in a project that has semantic models. For the number itself use dosi-query.
-allowed-tools:
-  - Bash(dosi *)
 ---
 
 # Explain why a number changed

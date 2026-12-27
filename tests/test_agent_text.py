@@ -55,6 +55,22 @@ class AgentText(unittest.TestCase):
             first = next(line for line in body.splitlines() if line and not line.startswith("#"))
             self.assertIn(f"`dosi skill show {name}`", first)
 
+    def test_no_skill_lets_a_dosi_command_through(self):
+        # hooks/allow-dosi.sh decides on each; an allowed-tools entry would let through what it leaves to the user.
+        for path, text in texts("skills"):
+            if path.name == "SKILL.md":
+                self.assertNotRegex(text.split("\n---\n", 1)[0], r"Bash\((dosi|\*)", path)
+
+    def test_the_search_for_old_paths_prints_no_line_of_a_file(self):
+        command = re.search(r"^\s*(grep -r.*)$", (ROOT / "skills/dosi-upgrade/SKILL.md").read_text(), re.M)[1]
+        with tempfile.TemporaryDirectory() as project:
+            for name in ("dosi-connections.yaml", ".env", ".env.local", ".dosi/run/a.json", "secrets.env", "jobs/daily.sh"):
+                path = Path(project, name)
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_text("run dosi/model.yaml secret\n")
+            done = subprocess.run(["sh", "-c", command], cwd=project, capture_output=True, text=True)
+        self.assertEqual(done.stdout, "./jobs/daily.sh\n", done.stderr)
+
     def test_links_between_the_files_lead_somewhere(self):
         for path, text in texts("skills"):
             if path.suffix == ".md":

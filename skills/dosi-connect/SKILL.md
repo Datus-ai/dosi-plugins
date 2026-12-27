@@ -2,7 +2,6 @@
 name: dosi-connect
 description: Connect dosi to the user's data — a warehouse (Snowflake, BigQuery, Databricks, Postgres, MySQL, ClickHouse, Trino, …) or local files. Use when the user asks to connect, switch or fix a database connection, when a data question arrives and no connection exists yet, or when dosi reports that a connection is missing, lacks a secret, is refused by the warehouse or cannot be reached.
 allowed-tools:
-  - Bash(dosi *)
   - Bash(test *)
 ---
 

@@ -1,8 +1,6 @@
 ---
 name: dosi-ontology
 description: Build, change or use an Apache Ossie ontology — business concepts such as Customer, Order and Product, how they relate and in which role — and ask questions by concept. Use only when the user asks about an ontology, business concepts or entity relationships, or has just accepted the plugin's offer to build one.
-allowed-tools:
-  - Bash(dosi *)
 ---
 
 # Ontology: questions by business concept

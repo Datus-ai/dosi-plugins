@@ -1,15 +1,6 @@
 ---
 name: dosi-decision
 description: Design, build, test, run and review decisions — rules that judge many things of one kind the same way every time and give each exactly one outcome to act on, from the semantic model's metrics, with every run on record. Use when a judgement has to be made again and again and leads to an action or to someone who must act, or when its criteria have to be agreed, adjusted and later shown to have worked. A rough wish is enough; the skill works out outcomes and criteria with the user. Use it too to change, explain, compare, schedule or evaluate an existing decision. For a number, a list needed once, or why something changed, use dosi-query or dosi-attribution.
-allowed-tools:
-  - Bash(dosi skill *)
-  - Bash(dosi validate *)
-  - Bash(dosi decision list *)
-  - Bash(dosi decision show *)
-  - Bash(dosi decision runs *)
-  - Bash(dosi decision rows *)
-  - Bash(dosi decision diff *)
-  - Bash(dosi decision check *)
 ---
 
 # Decisions: design, build, test, run, review
@@ -35,12 +26,12 @@ user should do now.
   decision --help` lists the commands. Work in single commands, or the user is
   asked about each: one `dosi …` per call, literal values, no shell variables,
   loops or `$(…)`.
-- **Permission.** Claude Code asks the user before a run through the MCP tool,
-  because it leaves a record and may run a decision's Python functions. Those
-  run only when the user allows them: on the command line with
-  `--allow-program`, which asks each time; for the MCP tool with
-  `DOSI_ALLOW_PROGRAM=true` in the environment the agent is started in. Say
-  which file will run.
+- **Permission.** Claude Code asks the user before a run, because it leaves a
+  record; `dosi decision run` with `--no-log`, for a trial, leaves none and goes
+  through. A decision's Python functions run only when the user allows them: on
+  the command line with `--allow-program`, which asks each time; for the MCP
+  tool with `DOSI_ALLOW_PROGRAM=true` in the environment the agent is started
+  in. Say which file will run.
 - **Records.** `.dosi/` holds every run with the data it read. Make sure it is
   in `.gitignore`.
 - No model yet, or a metric is missing → **dosi-modeling**, once the user
