@@ -47,8 +47,9 @@ dosi lineage view
 
 It writes a self-contained HTML page, opens it in the browser and prints
 the path. Without a display (SSH, container) use `dosi lineage view
---no-open --out .dosi/build/lineage.html` and give the path. When an
-ontology exists, the same page shows the concept layer. Add `--redact-sql`
+--no-open --out .dosi/build/lineage.html` and give the path. `--out` needs its
+folder to be there: `mkdir -p .dosi/build` creates it. When an ontology
+exists, the same page shows the concept layer. Add `--redact-sql`
 when the page will be shared. The graph is of one model: in a project with
 several, name its file with `--model`, or its data source with `--datasource`
 when that has only the one.

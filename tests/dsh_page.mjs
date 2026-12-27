@@ -150,6 +150,9 @@ writeFileSync(join(project, 'dosi-connections.yaml'), `datasources:
 
 const studio = await fakeStudio(dir)
 Object.assign(env, { NODE_EXTRA_CA_CERTS: studio.cert, SSL_CERT_FILE: studio.cert })
+// Started over SSH, DSH picks a folder in its own page; on a Mac's desktop it
+// would open the system's dialog, which a browser test cannot reach.
+env.SSH_TTY = 'none'
 
 const port = await new Promise(done => {
   const server = createServer().listen(0, '127.0.0.1', () => {
@@ -203,7 +206,7 @@ try {
     const edit = page.getByRole('button', { name: 'Edit path' })
     if (!await edit.isVisible({ timeout: 1500 }).catch(() => false)) await page.getByText(/(Choose|Add|Open).*(workspace|folder)/i).last().click({ timeout: 3000 }).catch(() => {})
     await edit.click()
-    await page.keyboard.press('Control+A')
+    await page.keyboard.press('ControlOrMeta+A')
     await page.keyboard.type(folder)
     await page.keyboard.press('Enter')
     await page.waitForTimeout(500)

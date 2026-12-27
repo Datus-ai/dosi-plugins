@@ -155,7 +155,7 @@ async function decisionsOf(project) {
   const listed = await each(files, async file => {
     const found = await decision(file, 'list')
     return Array.isArray(found.json) ? found.json.map(entry => ({ ...entry, file }))
-      : [{ name: basename(file, '.decision'), file, error: failed(found) }]
+      : [{ name: file.replace(/\/definition\.decision$/, '').split('/').at(-1).replace(/\.decision$/, ''), file, error: failed(found) }]
   })
   return each(listed.flat(), async ({ name, file, description, subject, digest, outcomes, error }) => {
     const node = { id: `decision:${file}:${name}`, kind: 'decision', label: name, description: description ?? '', file, error: error ?? '' }

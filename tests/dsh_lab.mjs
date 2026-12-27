@@ -28,7 +28,8 @@ export function lab(profile) {
   mkdirSync(tools)
   mkdirSync(join(dir, 'home'))
   symlinkSync(node, join(tools, 'node'))
-  symlinkSync(execFileSync('sh', ['-c', 'command -v pnpm'], { encoding: 'utf8' }).trim(), join(tools, 'pnpm'))
+  // python3 too: the one in a Mac's /usr/bin does not read SSL_CERT_FILE.
+  for (const tool of ['pnpm', 'python3']) symlinkSync(execFileSync('sh', ['-c', `command -v ${tool}`], { encoding: 'utf8' }).trim(), join(tools, tool))
   const env = {
     HOME: join(dir, 'home'), PATH: `${tools}:/usr/bin:/bin`, LANG: 'C.UTF-8', TMPDIR: dir,
     DOSI_DEV_BIN_DIR: resolve(DOSI_DEV_BIN_DIR), DOSI_MODEL_STATE_DIR: join(dir, 'state'), DOSI_NO_TELEMETRY: '1',
