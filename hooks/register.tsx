@@ -3,8 +3,8 @@ import type { EngineInterface, Register } from 'claude-code'
 
 import type { DosiFacts, DosiPaneTab } from '../types'
 import { refresh, statusText } from './facts'
-import { extractJson } from './parse'
-import { band, classify, markdownTable, pane, resultRow } from './views'
+import { extractJson, metricTree } from './parse'
+import { band, classify, metricTable, pane, resultRow } from './views'
 
 // L1 (Claude Code only): live facts in the status line and /dosi, a band above
 // the prompt when there is something to act on, a lineage pane, and dosi JSON
@@ -22,7 +22,9 @@ const htmlPath = atom({ plugin: 'dosi', key: 'htmlPath' } as const, '')
 const isSqlOpen = atom({ plugin: 'dosi', key: 'isSqlOpen' } as const, false)
 
 const RUNS_DOSI = /(^|[\s/;&|(])dosi\s/
-const DOSI_FILE = /(^|\/)(dosi\/(model|ontology)\.yaml|dosi-connections\.yaml)$/
+// Any YAML or JSON file: refresh() asks which are the project's, and reads
+// nothing again when none of those changed.
+const DOCUMENT = /\.(ya?ml|json)$/
 
 async function sync($: EngineInterface, force = false): Promise<DosiFacts | null> {
   try {
@@ -53,7 +55,7 @@ function summary(f: DosiFacts | null): string {
     const m = f.model
     const health = m.issues.length ? `✗ ${m.issues.length} issue${m.issues.length === 1 ? '' : 's'}` : '✓ valid'
     lines.push(
-      `model       ${m.path} · ${health}${m.warnings ? ` (${m.warnings} warning${m.warnings === 1 ? '' : 's'})` : ''} · ${m.datasets} datasets · ${m.metrics.length} metrics · ${m.dimensions} dimensions`,
+      `${m.files === 1 ? 'model ' : 'models'}      ${m.path}${m.files === 1 ? '' : ` (${m.files} files)`} · ${health}${m.warnings ? ` (${m.warnings} warning${m.warnings === 1 ? '' : 's'})` : ''} · ${m.datasets} datasets · ${m.metrics.length} metrics`,
     )
     const names = m.metrics.map(x => x.name)
     if (names.length) lines.push(`metrics     ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` … (+${names.length - 6})` : ''}`)
@@ -96,7 +98,7 @@ export const register: Register = on => {
   on('tool.call', async ($, e, next) => {
     const ran = await next(e)
     const path = (e as { file_path?: unknown }).file_path
-    if (['Write', 'Edit', 'MultiEdit'].includes(String(e.tool)) && typeof path === 'string' && DOSI_FILE.test(path)) {
+    if (['Write', 'Edit', 'MultiEdit'].includes(String(e.tool)) && typeof path === 'string' && DOCUMENT.test(path)) {
       await sync($)
     }
     return ran
@@ -106,15 +108,27 @@ export const register: Register = on => {
     const [sub = '', arg = ''] = e.args.trim().split(/\s+/)
     if (sub === 'lineage' || sub === 'graph') {
       const f = await sync($)
-      const at = arg ? (arg.includes(':') ? arg : `metric:${arg}`) : undefined
+      let at = arg ? (arg.includes(':') ? arg : `metric:${arg}`) : undefined
+      if (at) {
+        // Several models may have the name: `metric:x@<file>` says which one.
+        const named = ((await read($, graph))?.nodes ?? []).map(n => n.id).filter(id => id === at || id.startsWith(`${at}@`))
+        if (named.length > 1) return { text: `Several models have ${arg}. Say which: ${named.map(id => `/dosi lineage ${id}`).join(' or ')}` }
+        at = named[0] ?? at
+      }
       await openPane($, 'lineage', at)
-      return { text: f?.model ? `Lineage pane opened${arg ? ` on ${arg}` : ''}.` : 'No semantic model yet: the pane will fill once dosi/model.yaml exists.' }
+      return { text: f?.model ? `Lineage pane opened${arg ? ` on ${arg}` : ''}.` : 'No semantic model yet: the pane will fill once there is one.' }
     }
     if (sub === 'metrics') {
       const f = await sync($)
       const ms = f?.model?.metrics ?? []
       if (ms.length === 0) return { text: 'No metrics yet.' }
-      return { text: markdownTable(ms.map(m => ({ metric: m.name, kind: m.kind, description: m.description })), 200) }
+      const tree = metricTree(ms)
+      if (!tree) return { text: metricTable(ms, false) }
+      return {
+        text: tree
+          .map(r => '  '.repeat(r.depth) + (r.metric ? [r.metric.name, r.metric.display, r.metric.description].filter(Boolean).join(' · ') : `${r.heading}/`))
+          .join('\n'),
+      }
     }
     const f = await sync($, sub === 'refresh')
     return { text: summary(f) }
@@ -138,11 +152,16 @@ export const register: Register = on => {
       columns: e.props.bodyColumns,
       onTab: to => void update($, tab, () => to),
       onFocus: id => void update($, focus, () => id),
-      onHtml: async () => {
+      onHtml: async at => {
         const root = await $.session.root()
-        // Into the temp dir, as the dosi-view skill does: never the project.
-        const write = 'out="${TMPDIR:-/tmp}/dosi-lineage.html"; sh "$0" lineage view --no-open --out "$out" >/dev/null && printf %s "$out"'
-        const run = await $.process.run(['sh', '-c', write, `${$.plugin.root}/bin/dosi`], {
+        // Into the temp dir, as the dosi-view skill does: never the project. Of
+        // several models the page is that of the one shown, read from a copy
+        // (facts.ts says why).
+        const write =
+          'out="${TMPDIR:-/tmp}/dosi-lineage.html"; if [ -n "$1" ]; then d=$(mktemp -d); cp "$1" "$d/"; set -- --model "$d/${1##*/}"; else shift; fi; ' +
+          'sh "$0" "$@" lineage view --no-open --out "$out" >/dev/null && printf %s "$out"; [ -z "$d" ] || rm -rf "$d"'
+        const file = at.includes('@') && f?.model ? `${f.model.path}/${at.slice(at.lastIndexOf('@') + 1)}` : ''
+        const run = await $.process.run(['sh', '-c', write, `${$.plugin.root}/bin/dosi`, file], {
           cwd: root,
           env: { CLAUDE_PROJECT_DIR: root },
           timeoutMs: 20000,

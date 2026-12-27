@@ -23,8 +23,8 @@ semantic_model:
 `
   const projects = ['read-session', 'write-session'].map(name => {
     const path = join(root, name)
-    mkdirSync(join(path, 'dosi'), { recursive: true })
-    writeFileSync(join(path, 'dosi/model.yaml'), historical)
+    mkdirSync(join(path, 'subject/semantic_models/local'), { recursive: true })
+    writeFileSync(join(path, 'subject/semantic_models/local/shop.yml'), historical)
     return path
   })
   // The two events a call goes through, as DSH runs them.
@@ -41,35 +41,33 @@ semantic_model:
     inject() {},
   })
   let nextCalls = 0
-  const read = await execute({ name: 'read', arguments: { path: 'dosi/model.yaml' }, agent: { cwd: projects[0] } }, async () => {
+  const read = await execute({ name: 'read', arguments: { path: 'subject/semantic_models/local/shop.yml' }, agent: { cwd: projects[0] } }, async () => {
     nextCalls++
-    assert.match(readFileSync(join(projects[0], 'dosi/model.yaml'), 'utf8'), /^name: shop$/m)
+    assert.equal(readFileSync(join(projects[0], 'subject/semantic_models/local/shop.yml'), 'utf8'), historical)
     return { content: [{ type: 'text', text: 'read' }] }
   })
   assert.equal(read.isError, undefined)
   assert.equal(nextCalls, 1)
-  assert.equal(readFileSync(join(projects[1], 'dosi/model.yaml'), 'utf8'), historical)
-  const edited = historical.replace('  - name: shop\n', '  - name: shop\n    description: First edit\n')
-  const write = await execute({ name: 'write', arguments: { path: 'dosi/model.yaml', content: edited }, agent: { cwd: projects[1] } }, async () => {
+  assert.equal(readFileSync(join(projects[1], 'subject/semantic_models/local/shop.yml'), 'utf8'), historical)
+  const edited = 'version: 0.3.0.dev0\nname: shop\ndescription: First edit\ndatasets:\n  - {name: orders, source: orders}\n'
+  const write = await execute({ name: 'write', arguments: { path: 'subject/semantic_models/local/shop.yml', content: edited }, agent: { cwd: projects[1] } }, async () => {
     nextCalls++
-    assert.match(readFileSync(join(projects[1], 'dosi/model.yaml'), 'utf8'), /^name: shop$/m)
-    writeFileSync(join(projects[1], 'dosi/model.yaml'), edited)
+    writeFileSync(join(projects[1], 'subject/semantic_models/local/shop.yml'), edited)
     return { content: [{ type: 'text', text: 'written' }] }
   })
   assert.equal(write.isError, undefined)
   assert.deepEqual(write.content, [{ type: 'text', text: 'written' }])
   assert.equal(nextCalls, 2)
-  const current = readFileSync(join(projects[1], 'dosi/model.yaml'), 'utf8')
-  assert.match(current, /^name: shop$/m)
-  assert.match(current, /^description: First edit$/m)
-  assert.equal(readFileSync(join(projects[0], 'dosi/model.yaml'), 'utf8').includes('First edit'), false)
+  // Checked, and left as it was written.
+  assert.equal(readFileSync(join(projects[1], 'subject/semantic_models/local/shop.yml'), 'utf8'), edited)
+  assert.equal(readFileSync(join(projects[0], 'subject/semantic_models/local/shop.yml'), 'utf8').includes('First edit'), false)
 
   // A patch (its text in `input`) that breaks the model gets the problem
-  // back; a call that changes nothing under dosi/ gets nothing.
-  const model = join(projects[1], 'dosi/model.yaml')
+  // back; a call that changes none of the project's files gets nothing.
+  const model = join(projects[1], 'subject/semantic_models/local/shop.yml')
   const patched = await execute({
     name: 'apply_patch',
-    arguments: { input: '*** Begin Patch\n*** Update File: dosi/model.yaml\n@@\n+bogus_root_key: 1\n*** End Patch' },
+    arguments: { input: '*** Begin Patch\n*** Update File: subject/semantic_models/local/shop.yml\n@@\n+bogus_root_key: 1\n*** End Patch' },
     agent: { cwd: projects[1] },
   }, async () => {
     writeFileSync(model, `${readFileSync(model, 'utf8')}bogus_root_key: 1\n`)
@@ -79,9 +77,17 @@ semantic_model:
   assert.match(patched.content[1].text, /bogus_root_key/)
   // The next call, which changed nothing, is not told again.
   const list = () => execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: projects[1] } },
-    async () => ({ content: [{ type: 'text', text: 'dosi' }] }))
-  assert.deepEqual((await list()).content, [{ type: 'text', text: 'dosi' }])
-  console.log('DSH: first-write continuation, post-edit migration, per-session paths and patch validation passed')
+    async () => ({ content: [{ type: 'text', text: 'subject' }] }))
+  assert.deepEqual((await list()).content, [{ type: 'text', text: 'subject' }])
+
+  // Models where an earlier version of the plugin kept them: told with the first result.
+  const old = join(root, 'old-session')
+  mkdirSync(join(old, 'dosi'), { recursive: true })
+  writeFileSync(join(old, 'dosi/model.yaml'), historical)
+  const told = await execute({ name: 'bash', arguments: { command: 'ls' }, agent: { cwd: old } }, async () => ({ content: [] }))
+  assert.match(told.content[0].text, /dosi-upgrade/)
+  assert.equal(readFileSync(join(old, 'dosi/model.yaml'), 'utf8'), historical)
+  console.log('DSH: first write, per-session paths, patch validation and the old folder passed')
 } finally {
   process.env.PATH = originalPath
   rmSync(root, { recursive: true, force: true })

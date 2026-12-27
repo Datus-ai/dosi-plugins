@@ -85,6 +85,13 @@ dosi_layout() {
     "$dosi_models" "$dosi_ontology" "$dosi_decisions" "$dosi_connections" "$dosi_scratch" "$dosi_old"
 }
 
+# The models, ontologies and mappings of the project, each on a line with a
+# checksum: `<sum> <size> <path from the project>` (hooks/facts.ts).
+dosi_files() {
+  (cd "$(dosi_project)" && find "$dosi_models" "$dosi_ontology" -type f ! -name '.*' ! -path '*/metrics/*' \
+    \( -name '*.yml' -o -name '*.yaml' -o -name '*.json' \) -exec cksum {} + 2>/dev/null | sort -k 3)
+}
+
 # Whether the project has a model, a decision, or files in the old folder.
 dosi_has_model() {
   [ -n "$(find "$(dosi_project)/$dosi_models" -type f \( -name '*.yml' -o -name '*.yaml' -o -name '*.json' \) 2>/dev/null | head -n 1)" ]

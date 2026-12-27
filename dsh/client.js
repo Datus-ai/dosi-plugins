@@ -36,7 +36,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     model: 'Model',
     noModel: 'No model yet. Ask a question about your data in the chat, and the agent builds one.',
     modelOk: 'No errors',
-    modelOld: 'This file is in an older format. dosi rewrites it the next time the agent uses it.',
     errors: '{n} errors',
     errorOne: '1 error',
     warnings: 'Warnings ({n})',
@@ -93,7 +92,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     values: 'Values it uses',
     range: '{low} to {high}',
     reads: 'Metrics it reads',
-    unknownMetric: 'The model has no metric {names}, so this decision cannot run.',
     programs: 'Python functions',
     expects: 'Expected of a run',
     missed: 'Not met in the latest run',
@@ -161,7 +159,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     model: '模型',
     noModel: '还没有模型。在对话里问一个数据问题，Agent 会建好模型。',
     modelOk: '没有错误',
-    modelOld: '这个文件是旧格式。Agent 下次使用时，dosi 会把它改写成新格式。',
     errors: '{n} 个错误',
     errorOne: '1 个错误',
     warnings: '提醒（{n}）',
@@ -218,7 +215,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     values: '用到的数值',
     range: '{low} 到 {high}',
     reads: '用到的指标',
-    unknownMetric: '模型里没有指标 {names}，这个决策还不能执行。',
     programs: 'Python 函数',
     expects: '对执行结果的预期',
     missed: '最近一次没有达到',
@@ -533,7 +529,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
       model && h(Status, { tone: model.errors.length ? 'bad' : 'good' },
         models.length === 1 && h('span', null, model.path),
         h('span', { className: 'dosi-dim' }, !model.errors.length ? t('modelOk') : model.errors.length === 1 ? t('errorOne') : t('errors', { n: model.errors.length }))),
-      model?.old && h('p', { className: 'dosi-dim' }, t('modelOld')),
       model?.errors.length > 0 && h(Issues, { issues: model.errors, tone: 'bad' }),
       model?.errors.length > 0 && h('p', { className: 'dosi-dim' }, t('askFix')),
       model?.warnings.length > 0 && h('details', null, h('summary', null, t('warnings', { n: model.warnings.length })), h(Issues, { issues: model.warnings, tone: 'warn' })))
@@ -673,7 +668,6 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     const counts = result ? { nodes: result.tried.nodes, before: result.written.nodes, total: result.tried.total }
       : recorded ? { nodes: node.nodes, total: latest.total } : null
     return h('div', { className: 'dosi-detail' },
-      node.unknown?.length > 0 && h('p', { className: 'dosi-bad' }, t('unknownMetric', { names: node.unknown.join(', ') })),
       h('h4', null, t('tree')),
       counts && h('p', { className: 'dosi-dim' }, result ? t('treeTried', { total: counts.total }) : t('treeRun', { total: counts.total, day: latest.day })),
       h(Flow, { tree: node.tree, params: node.params.map(p => ({ ...p, value: result?.values[p.name] ?? p.value })), counts, t }),
@@ -732,7 +726,7 @@ window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
     const run = node.runs?.[0]
     return [
       node.derived && h('span', { key: 'derived', className: 'dosi-tag' }, t('derived')),
-      (node.error || node.unknown?.length > 0) && h('span', { key: 'problem', className: 'dosi-tag dosi-bad' }, t('problem')),
+      node.error && h('span', { key: 'problem', className: 'dosi-tag dosi-bad' }, t('problem')),
       node.description && h('small', { key: 'description' }, node.description),
       node.kind === 'decision' && !node.error && h('small', { key: 'run' }, run
         ? [`${run.day} `, !run.production && h('span', { key: 'trial', className: 'dosi-tag' }, t('trial')), ' ', h(Counts, { key: 'counts', run })] : t(node.runsError ? 'runsUnread' : 'neverRun')),

@@ -2,8 +2,9 @@
 // dosi result rows. Each takes the surface's element table from `$.ui.resolve`.
 import type { ElementTable } from 'claude-code'
 
-import type { DosiFacts, DosiGraph, DosiPaneTab } from '../types'
+import type { DosiFacts, DosiGraph, DosiMetric, DosiPaneTab } from '../types'
 import { focusChoices, isUpstream, kindLabel, lineageSvg, lineageTree } from './lineage'
+import { metricTree, ofSeveralModels, parseValidate } from './parse'
 
 type Els = ElementTable
 
@@ -30,6 +31,21 @@ export function markdownTable(rows: Record<string, unknown>[], max = 20): string
   return [head, rule, ...body].join('\n')
 }
 
+/** The metrics as a flat table, with their model where there are several. */
+export function metricTable(metrics: DosiMetric[], hasDatasets: boolean, max = 200): string {
+  const several = ofSeveralModels(metrics)
+  return markdownTable(
+    metrics.map(m => ({
+      metric: m.name,
+      ...(several ? { model: `${m.datasource}/${m.model}` } : {}),
+      kind: m.kind,
+      ...(hasDatasets ? { datasets: m.datasets.join(', ') } : {}),
+      description: m.description,
+    })),
+    max,
+  )
+}
+
 export type Tab = { tab: DosiPaneTab; label: string; hotkey: string }
 
 export function pane(
@@ -43,7 +59,7 @@ export function pane(
     columns: number
     onTab: (t: DosiPaneTab) => void
     onFocus: (id: string) => void
-    onHtml: () => void
+    onHtml: (focus: string) => void
   },
 ) {
   const { Box, Text, Button, Markdown, Link } = els
@@ -75,16 +91,33 @@ export function pane(
     )
   }
   if (o.tab === 'metrics') {
-    const rows = o.facts.model.metrics.map(m => ({
-      metric: m.name,
-      kind: m.kind,
-      datasets: m.datasets.join(', '),
-      description: m.description,
-    }))
+    const tree = metricTree(o.facts.model.metrics)
+    if (!tree) {
+      return (
+        <Box flexDirection="column">
+          {bar}
+          <Markdown key="metrics" text={metricTable(o.facts.model.metrics, true)} />
+        </Box>
+      )
+    }
     return (
       <Box flexDirection="column">
         {bar}
-        <Markdown key="metrics" text={markdownTable(rows, 200)} />
+        <Box key="metrics" flexDirection="column" marginTop={1}>
+          {tree.map(r => (
+            <Text wrap="truncate-end">
+              {'  '.repeat(r.depth)}
+              {r.metric ? (
+                <Text>
+                  <Text color="warning">{r.metric.name}</Text>
+                  <Text dimColor>{[r.metric.display, r.metric.description].filter(Boolean).map(s => ` · ${s}`).join('')}</Text>
+                </Text>
+              ) : (
+                <Text bold>{r.heading}</Text>
+              )}
+            </Text>
+          ))}
+        </Box>
       </Box>
     )
   }
@@ -92,7 +125,7 @@ export function pane(
     return (
       <Box flexDirection="column">
         {bar}
-        {issues.length === 0 && <Text color="success">✓ dosi/model.yaml validates ({o.facts.model.warnings} warnings)</Text>}
+        {issues.length === 0 && <Text color="success">✓ {o.facts.model.path} validates ({o.facts.model.warnings} warnings)</Text>}
         {issues.map(i => (
           <Box flexDirection="column" marginTop={1}>
             <Text color="error">✗ {i.code}</Text>
@@ -155,7 +188,7 @@ export function pane(
         ))}
       </Box>
       <Box key="foot" flexDirection="row" gap={1} marginTop={1}>
-        <Button key="html" label="Write HTML page" hotkey="h" onPress={() => o.onHtml()} />
+        <Button key="html" label="Write HTML page" hotkey="h" onPress={() => o.onHtml(focus)} />
         {o.htmlPath ? <Link href={`file://${o.htmlPath}`}>open {o.htmlPath}</Link> : null}
       </Box>
     </Box>
@@ -174,7 +207,7 @@ export function band(
       <Box flexDirection="row" gap={1}>
         <Text color="error">dosi ⚠</Text>
         <Text wrap="truncate-end">
-          dosi/model.yaml: {issues.length} issue{issues.length === 1 ? '' : 's'} · {issues[0]?.message ?? ''}
+          {f.model?.path}: {issues.length} issue{issues.length === 1 ? '' : 's'} · {issues[0]?.message ?? ''}
         </Text>
         <Button key="issues" label="Show" hotkey="s" onPress={() => on.issues()} />
       </Box>
@@ -204,7 +237,7 @@ export function classify(doc: unknown): 'rows' | 'error' | 'validate' | 'graph' 
   const d = doc as DosiDoc
   if (Array.isArray(d.rows)) return 'rows'
   if (typeof d.code === 'string' && typeof d.message === 'string') return 'error'
-  if (Array.isArray(d.issues) && Array.isArray(d.warnings)) return 'validate'
+  if ((Array.isArray(d.issues) && Array.isArray(d.warnings)) || (Array.isArray(d.datasources) && 'valid' in d)) return 'validate'
   if (Array.isArray(d.nodes) && Array.isArray(d.edges)) return 'graph'
   return null
 }
@@ -247,8 +280,7 @@ export function resultRow(
     )
   }
   if (kind === 'validate') {
-    const issues = [...(d.issues as DosiDoc[]), ...((d.compile_errors as DosiDoc[] | undefined) ?? [])]
-    const warnings = (d.warnings as unknown[]).length
+    const { issues, warnings } = parseValidate(d)
     if (issues.length === 0) {
       return <Text color="success">✓ model validates{warnings ? ` · ${warnings} warning${warnings === 1 ? '' : 's'}` : ''}</Text>
     }
@@ -256,7 +288,7 @@ export function resultRow(
       <Box flexDirection="column">
         {issues.slice(0, 8).map(i => (
           <Text>
-            <Text color="error">✗ {String(i.code ?? '')}</Text> {String(i.message ?? '')}
+            <Text color="error">✗ {i.code}</Text> {i.message}
           </Text>
         ))}
       </Box>

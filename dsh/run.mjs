@@ -1,6 +1,18 @@
 // Run one of the plugin's programs without stopping the DSH process, which
-// serves every session.
-import { spawn } from 'node:child_process'
+// serves every session; and where a project keeps its dosi files.
+import { execFileSync, spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+
+const LIB = join(dirname(fileURLToPath(import.meta.url)), '..', 'hooks', 'lib.sh')
+
+/** The folders of a project's models, ontologies and decisions, as hooks/lib.sh has them. */
+export const LAYOUT = JSON.parse(execFileSync('sh', ['-c', '. "$1"; dosi_layout', 'sh', LIB], { encoding: 'utf8' }))
+
+/** Whether the project has models, in their folder or in that of an earlier version of this plugin. */
+export const hasModels = project => [LAYOUT.models, `${LAYOUT.old}/model.yaml`, `${LAYOUT.old}/models`]
+  .some(name => existsSync(join(project, name)))
 
 /**
  * Its exit status (null when it did not finish) and output. After `timeout` the

@@ -117,7 +117,8 @@ def problems(project, dosi=ROOT / "bin/dosi"):
             found.append({"files": [os.path.relpath(p, project) for p in rules],
                           "text": f"decision {rule['name']}: {rule['error']['code']}: {rule['error']['message']}"})
     # A report of another shape: the whole of it rather than nothing.
-    return found or [{"files": [], "text": proc.stdout.strip()[:4000]}]
+    found = found or [{"files": [], "text": proc.stdout.strip()[:4000]}]
+    return [{**problem, "text": problem["text"].replace(f"{project}/", "")} for problem in found]
 
 
 def state_dir():

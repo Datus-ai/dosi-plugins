@@ -4,8 +4,8 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface } from 'claude-code'
 
-import type { DosiFacts } from '../types'
-import { extractJson, parseConnections, parseGraph, parseMetrics, parseValidate } from './parse'
+import type { DosiFacts, DosiGraph } from '../types'
+import { extractJson, mergeGraphs, parseConnections, parseGraph, parseMetrics, parseValidate } from './parse'
 
 const facts = atom({ plugin: 'dosi', key: 'facts' } as const, null)
 const graph = atom({ plugin: 'dosi', key: 'graph' } as const, null)
@@ -29,6 +29,34 @@ async function sh($: EngineInterface, root: string, argv: string[]): Promise<Run
 export async function dosi($: EngineInterface, root: string, args: string[]): Promise<unknown> {
   const run = await sh($, root, [`${$.plugin.root}/bin/dosi`, '--format', 'json', ...args])
   return extractJson(run.out)
+}
+
+type Layout = { models: string; ontology: string; connections: string }
+
+/** Where hooks/lib.sh says the project's files are, and which there are, each with a checksum. */
+async function projectFiles($: EngineInterface, root: string): Promise<{ layout: Layout; sums: string; models: string[]; ontologies: string[] } | null> {
+  const run = await sh($, root, ['-c', '. "$1"; dosi_layout; dosi_files', 'sh', `${$.plugin.root}/hooks/lib.sh`])
+  const [first = '', ...lines] = run.out.trim().split('\n')
+  const layout = extractJson(first) as Layout | undefined
+  if (!layout) return null
+  const paths = lines.map(line => line.replace(/^\d+ \d+ /, ''))
+  const under = (folder: string) => paths.filter(path => path.startsWith(`${folder}/`))
+  return { layout, sums: lines.join('\n'), models: under(layout.models), ontologies: under(layout.ontology) }
+}
+
+// One model of several is read by its file, and dosi rewrites a file it is
+// given alone when it is in an older format: it gets a copy.
+const DUMP = 'd=$(mktemp -d) && cp "$2" "$d/" && sh "$1" --format json --model "$d/${2##*/}" lineage dump; rm -rf "$d"'
+
+async function lineage($: EngineInterface, root: string, layout: Layout, models: string[]): Promise<DosiGraph | null> {
+  if (models.length === 1) return parseGraph(await dosi($, root, ['lineage', 'dump']))
+  const parts = await Promise.all(
+    models.map(async path => {
+      const run = await sh($, root, ['-c', DUMP, 'sh', `${$.plugin.root}/bin/dosi`, path])
+      return { file: path.slice(layout.models.length + 1), graph: parseGraph(extractJson(run.out)) }
+    }),
+  )
+  return mergeGraphs(parts.flatMap(({ file, graph }) => (graph ? [{ file, graph }] : [])))
 }
 
 async function mtime($: EngineInterface, path: string): Promise<number> {
@@ -62,11 +90,12 @@ async function sources($: EngineInterface, root: string): Promise<string[]> {
  */
 export async function refresh($: EngineInterface, force = false): Promise<DosiFacts | null> {
   const root = await $.session.root()
-  const modelPath = `${root}/dosi/model.yaml`
-  const ontologyPath = `${root}/dosi/ontology.yaml`
-  const connPath = `${root}/dosi-connections.yaml`
-  const [m, o, c] = await Promise.all([mtime($, modelPath), mtime($, ontologyPath), mtime($, connPath)])
-  const signature = `${m}|${o}|${c}`
+  const files = await projectFiles($, root)
+  if (!files) return null
+  const { layout, models, ontologies } = files
+  const connPath = `${root}/${layout.connections}`
+  const c = await mtime($, connPath)
+  const signature = `${files.sums}|${c}`
   const prev = await read($, facts)
   if (!force && prev && prev.signature === signature && prev.isBinReady) return prev
 
@@ -74,39 +103,38 @@ export async function refresh($: EngineInterface, force = false): Promise<DosiFa
   let isBinReady = true
   let model: DosiFacts['model'] = null
   let ontology: DosiFacts['ontology'] = null
-  if (m) {
-    const [ds, ms, dims, val, lin] = await Promise.all([
+  if (models.length > 0) {
+    const [ds, ms, val, lin] = await Promise.all([
       dosi($, root, ['list', 'datasets']),
       dosi($, root, ['list', 'metrics']),
-      dosi($, root, ['list', 'dimensions']),
       dosi($, root, ['validate']),
-      dosi($, root, ['lineage', 'dump']),
+      lineage($, root, layout, models),
     ])
     const code = (ds as { code?: string } | undefined)?.code
     isBinReady = code !== 'dosi_installing' && code !== 'install_failed'
     const checked = parseValidate(val)
     model = {
-      path: 'dosi/model.yaml',
+      path: models.length === 1 ? (models[0] ?? '') : layout.models,
+      files: models.length,
       datasets: Array.isArray(ds) ? ds.length : 0,
       metrics: parseMetrics(ms),
-      dimensions: Array.isArray(dims) ? dims.length : 0,
       issues: checked.issues,
       warnings: checked.warnings,
     }
-    await update($, graph, () => parseGraph(lin))
+    await update($, graph, () => lin)
   } else {
     await update($, graph, () => null)
   }
-  if (o) {
+  if (ontologies.length > 0 && models.length > 0) {
     const described = (await dosi($, root, ['describe'])) as { concepts?: { name?: string }[] } | undefined
     ontology = {
-      path: 'dosi/ontology.yaml',
+      path: layout.ontology,
       concepts: (described?.concepts ?? []).map(x => String(x.name ?? '')).filter(Boolean),
     }
   }
   const next: DosiFacts = {
     isBinReady,
-    sources: m ? [] : await sources($, root),
+    sources: models.length > 0 ? [] : await sources($, root),
     connections,
     model,
     ontology,

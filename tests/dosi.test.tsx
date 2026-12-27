@@ -2,7 +2,7 @@ import { describe, expect, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 
 import { lineageTree } from '../hooks/lineage'
-import { extractJson, parseConnections, parseGraph } from '../hooks/parse'
+import { extractJson, metricTree, parseConnections, parseGraph, parseMetrics, parseValidate } from '../hooks/parse'
 
 // A project beneath the mod, answered from memory: the files it stats and
 // reads, and what bin/dosi prints for each call.
@@ -43,10 +43,20 @@ const GRAPH = {
   ],
 }
 
+const LAYOUT = { models: 'subject/semantic_models', ontology: 'subject/ontology', connections: 'dosi-connections.yaml' }
+const SHOP = 'subject/semantic_models/local/shop.yml'
+const PEOPLE = 'subject/semantic_models/crm/people.yml'
+
+const at = { datasource: 'local', model: 'shop' }
 const METRICS = [
-  { name: 'revenue', kind: 'aggregate', datasets: ['orders'], description: 'completed amount' },
-  { name: 'order_count', kind: 'aggregate', datasets: ['orders'], description: '' },
-  { name: 'aov', kind: 'derived', datasets: ['orders'], description: 'revenue per order' },
+  { name: 'revenue', kind: 'aggregate', datasets: ['orders'], description: 'completed amount', ...at },
+  { name: 'order_count', kind: 'aggregate', datasets: ['orders'], description: '', ...at },
+  { name: 'aov', kind: 'derived', datasets: ['orders'], description: 'revenue per order', ...at },
+]
+const FILED = [
+  { ...METRICS[0], subject_path: ['Sales', 'Revenue'], display_name: 'Net revenue' },
+  { ...METRICS[1], subject_path: ['Sales'] },
+  METRICS[2],
 ]
 
 const QUERY = {
@@ -59,12 +69,11 @@ const QUERY = {
   ],
 }
 
-type World = { issues?: unknown[]; hasModel?: boolean; connections?: string; status: string[]; prompts: string[] }
+type World = { issues?: unknown[]; models?: string[]; metrics?: unknown[]; connections?: string; status: string[]; prompts: string[] }
 
 function project(on: On, world: World) {
   const files: Record<string, number> = {
     ...(world.connections === '' ? {} : { [`${ROOT}/dosi-connections.yaml`]: 1 }),
-    ...(world.hasModel === false ? {} : { [`${ROOT}/dosi/model.yaml`]: 2 }),
   }
   on('session.root', () => ({ value: ROOT }))
   on('fs.stat', (_$, e) => {
@@ -102,10 +111,15 @@ function project(on: On, world: World) {
       },
     })
     if (argv.endsWith('list datasets')) return ok([{ name: 'orders' }, { name: 'customers' }])
-    if (argv.endsWith('list metrics')) return ok(METRICS)
-    if (argv.endsWith('list dimensions')) return ok([{ name: 'customers.region' }])
-    if (argv.endsWith('validate')) return ok({ issues: world.issues ?? [], compile_errors: [], warnings: [{}] })
-    if (argv.endsWith('lineage dump')) return ok(GRAPH)
+    if (argv.includes('dosi_layout')) {
+      return ok([JSON.stringify(LAYOUT), ...(world.models ?? [SHOP]).map((path, i) => `${i} 9 ${path}`)].join('\n'))
+    }
+    if (argv.endsWith('list metrics')) return ok(world.metrics ?? METRICS)
+    if (argv.endsWith('validate')) {
+      const findings = [...(world.issues ?? []), { severity: 'warning', code: 'w', location: 'y', message: 'z' }]
+      return ok({ valid: !world.issues, datasources: [{ datasource: 'local', findings }] })
+    }
+    if (argv.endsWith('lineage dump') || argv.includes('lineage dump;')) return ok(GRAPH)
     return ok({ code: 'unexpected', message: argv })
   })
 }
@@ -151,6 +165,29 @@ describe('parsers', () => {
     expect(extractJson('not json at all')).toBe(undefined)
   })
 
+  test('metrics: a tree of their directories, below their model where there are several', async () => {
+    const rows = (metrics: unknown) =>
+      metricTree(parseMetrics(metrics))?.map(r => '  '.repeat(r.depth) + (r.metric ? r.metric.name : `${r.heading}/`))
+    expect(rows(METRICS)).toBe(undefined)
+    expect(rows(FILED)).toEqual(['aov', 'Sales/', '  order_count', '  Revenue/', '    revenue'])
+    expect(rows([...FILED.slice(0, 2), { ...METRICS[2], datasource: 'crm', model: 'people' }])).toEqual([
+      'local/', '  shop/', '    Sales/', '      order_count', '      Revenue/', '        revenue', 'crm/', '  people/', '    aov',
+    ])
+  })
+
+  test('validation: of one model, and of a project with what its data sources share said once', async () => {
+    const issue = { severity: 'error', code: 'c', location: 'l', message: 'm' }
+    expect(parseValidate({ issues: [issue], compile_errors: [], warnings: [{}] })).toEqual({ issues: [issue], warnings: 1 })
+    const shared = { ...issue, files: ['subject/ontology/o.yaml'] }
+    const found = parseValidate({
+      valid: false,
+      datasources: [{ findings: [shared, { ...issue, severity: 'warning' }] }, { findings: [shared] }],
+      decisions: [{ name: 'big', valid: false, error: { code: 'decision_parse', message: 'line 2' } }, { name: 'ok', valid: true }],
+    })
+    expect(found.issues.map(i => `${i.code} ${i.location}`)).toEqual(['c l', "decision_parse decision 'big'"])
+    expect(found.warnings).toBe(1)
+  })
+
   test('lineage tree: a derived metric walks back to its tables, joins left out', async () => {
     const g = parseGraph(GRAPH)
     expect(g).not.toBe(null)
@@ -174,7 +211,7 @@ describe('facts', () => {
     project(on, world)
     const out = await dosiCommand($ as never, '')
     expect(out.text).toContain('duckdb:local (default) · also pg')
-    expect(out.text).toContain('dosi/model.yaml · ✓ valid (1 warning) · 2 datasets · 3 metrics · 1 dimensions')
+    expect(out.text).toContain(`${SHOP} · ✓ valid (1 warning) · 2 datasets · 3 metrics`)
     expect(out.text).toContain('revenue, order_count, aov')
     expect(out.text).not.toContain('PG_PASSWORD')
     expect(world.status.at(-1)).toBe('duckdb:local · 2 datasets · 3 metrics')
@@ -182,14 +219,14 @@ describe('facts', () => {
 
   test('a connection named after its type shows once, with no model yet', async ($, on) => {
     const connections = 'datasources:\n  starrocks:\n    type: starrocks\n    default: true\n'
-    const world = newWorld({ hasModel: false, connections })
+    const world = newWorld({ models: [], connections })
     project(on, world)
     await dosiCommand($ as never, '')
     expect(world.status.at(-1)).toBe('starrocks · no model yet')
   })
 
   test('no status line without a connection or a model', async ($, on) => {
-    const world = newWorld({ hasModel: false, connections: '' })
+    const world = newWorld({ models: [], connections: '' })
     project(on, world)
     await dosiCommand($ as never, '')
     expect(world.status.at(-1)).toBe('')
@@ -200,6 +237,21 @@ describe('facts', () => {
     const out = await dosiCommand($ as never, 'metrics')
     expect(out.text).toContain('| metric | kind | description |')
     expect(out.text).toContain('| aov | derived | revenue per order |')
+  })
+
+  test('/dosi metrics is a tree once metrics have a directory', async ($, on) => {
+    project(on, newWorld({ metrics: FILED }))
+    const out = await dosiCommand($ as never, 'metrics')
+    expect(out.text).toBe('aov · revenue per order\nSales/\n  order_count\n  Revenue/\n    revenue · Net revenue · completed amount')
+  })
+
+  test('several models: counted together, and a name both have is asked for by its file', async ($, on) => {
+    project(on, newWorld({ models: [PEOPLE, SHOP] }))
+    const out = await dosiCommand($ as never, '')
+    expect(out.text).toContain('subject/semantic_models (2 files) · ✓ valid')
+    const which = await dosiCommand($ as never, 'lineage aov')
+    expect(which.text).toContain('metric:aov@crm/people.yml or /dosi lineage metric:aov@local/shop.yml')
+    expect((await dosiCommand($ as never, 'lineage metric:aov@local/shop.yml')).text).toContain('Lineage pane opened')
   })
 })
 
@@ -219,6 +271,19 @@ describe('pane', () => {
       await ui.unmount()
     })
   }
+})
+
+describe('metrics tab', () => {
+  test('directories as headings', async ($, on) => {
+    project(on, newWorld({ metrics: FILED }))
+    await dosiCommand($ as never, 'lineage')
+    const ui = await $.ui.mount({ plugin: 'dosi', surface: 'terminal', component: 'Pane', requestId: 'dosi-lineage', props: PANE_PROPS })
+    await ui.press({ key: 'tab-metrics' })
+    expect(await ui.find({ type: 'Text', text: /^Revenue$/ })).toBeDefined()
+    expect(await ui.find({ type: 'Text', text: /Net revenue · completed amount/ })).toBeDefined()
+    expect(await ui.find({ type: 'Markdown' })).toBe(undefined)
+    await ui.unmount()
+  })
 })
 
 describe('band', () => {

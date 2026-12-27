@@ -81,7 +81,7 @@ const order = 'referent_mappings: [{relationship: id, expression: orders.id}]'
 const mapping = `version: 0.3.0.dev0
 name: shop_mapping
 ontology_ref: {name: Shop, iri: ./ontology.yaml}
-semantic_model_ref: {name: shop, iri: ./model.yaml}
+semantic_model_ref: {name: shop, iri: ../semantic_models/local/shop.yml}
 concept_mappings:
   - concept: Customer
     object_mappings: [{${customer}}]
@@ -130,10 +130,10 @@ const calls = model
 
 const { dir, env, node, bin, check, finish } = lab('web')
 const project = join(dir, 'shop')
-mkdirSync(join(project, 'dosi/models'), { recursive: true })
+for (const name of ['shop', 'warehouse']) mkdirSync(join(project, 'subject/semantic_models', name), { recursive: true })
 mkdirSync(join(dir, 'empty'))
-const main = join(project, 'dosi/model.yaml')
-const hub = join(project, 'dosi/models/traffic.yml')
+const main = join(project, 'subject/semantic_models/shop/shop.yml')
+const hub = join(project, 'subject/semantic_models/warehouse/traffic.yml')
 writeFileSync(main, model)
 writeFileSync(hub, historical)
 writeFileSync(join(project, 'dosi-connections.yaml'), `datasources:
@@ -268,16 +268,15 @@ try {
   })
   await check('a file that is not a model is an error, with its own path', async () => {
     writeFileSync(main, 'nonsense: 1\n')
-    await seen('dosi/model.yaml: unknown field')
+    await seen('subject/semantic_models/shop/shop.yml: unknown field')
   })
   await check('and the repair shows too', async () => {
     writeFileSync(main, model)
     await seen('No errors')
   })
-  await check('a Hub snapshot in an older format is shown and left as it is', async () => {
-    await dosi.getByRole('combobox').selectOption('dosi/models/traffic.yml')
+  await check('a model of another data source, in an older format, is shown and left as it is', async () => {
+    await dosi.getByRole('combobox').selectOption('subject/semantic_models/warehouse/traffic.yml')
     await row('visit_count').waitFor()
-    await seen('older format')
     assert.equal(readFileSync(hub, 'utf8'), historical)
     assert.equal(readFileSync(main, 'utf8'), model)
   })
@@ -291,20 +290,20 @@ try {
     assert.ok([401, 403].includes(response.status), String(response.status))
   })
   const shop = join(dir, 'calls')
-  const ran = () => existsSync(join(shop, 'dosi/decisions/ran'))
+  const ran = () => existsSync(join(shop, 'decisions/call_list/ran'))
   await check('decisions and concepts have tabs only once the project has them', async () => {
-    mkdirSync(join(shop, 'dosi'), { recursive: true })
-    writeFileSync(join(shop, 'dosi/model.yaml'), calls)
+    for (const name of ['subject/semantic_models/local', 'subject/ontology']) mkdirSync(join(shop, name), { recursive: true })
+    writeFileSync(join(shop, 'subject/semantic_models/local/shop.yml'), calls)
     spawnSync(process.env.DUCKDB ?? 'duckdb', [join(shop, 'calls.duckdb'), 'select 1'])
     writeFileSync(join(shop, 'dosi-connections.yaml'), 'datasources:\n  local: {type: duckdb, uri: "duckdb:///calls.duckdb", default: true}\n')
     await open(shop)
     await row('revenue').waitFor()
     assert.equal(await dosi.getByRole('tab').count(), 2)
-    writeFileSync(join(shop, 'dosi/ontology.yaml'), ontology)
-    writeFileSync(join(shop, 'dosi/mapping.yaml'), mapping)
-    mkdirSync(join(shop, 'dosi/decisions'))
-    writeFileSync(join(shop, 'dosi/decisions/score.py'), program)
-    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision)
+    writeFileSync(join(shop, 'subject/ontology/ontology.yaml'), ontology)
+    writeFileSync(join(shop, 'subject/ontology/mapping.yaml'), mapping)
+    for (const name of ['call_list', 'broken', 'lost']) mkdirSync(join(shop, 'decisions', name), { recursive: true })
+    writeFileSync(join(shop, 'decisions/call_list/score.py'), program)
+    writeFileSync(join(shop, 'decisions/call_list/definition.decision'), decision)
     await dosi.getByRole('tab', { name: 'Decisions 1' }).click()
     await dosi.getByRole('tab', { name: 'Concepts 2' }).waitFor()
     await seen('Never run')
@@ -341,14 +340,13 @@ try {
   })
   await check('a new run shows by itself: outcomes in the order of the rule, and what it missed', async () => {
     const run = (day, ...rest) => {
-      const { status, stderr } = spawnSync(join(env.DOSI_DEV_BIN_DIR, 'dosi'), ['decision', '--decisions', 'dosi/decisions', '--model', 'dosi/model.yaml',
-        '--ontology', 'dosi/ontology.yaml', '--mapping', 'dosi/mapping.yaml', 'run', 'call_list', '--as-of', day, '--connection', 'local', '--production', '--label', 'v1', '--allow-program', ...rest],
+      const { status, stderr } = spawnSync(join(env.DOSI_DEV_BIN_DIR, 'dosi'), ['decision', '--decisions', 'decisions', '--model', 'subject/semantic_models', 'run', 'call_list', '--as-of', day, '--connection', 'local', '--production', '--label', 'v1', '--allow-program', ...rest],
       { cwd: shop, env, encoding: 'utf8' })
       assert.equal(status, 0, stderr)
     }
-    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision.replace('= 100 range', '= 60 range'))
+    writeFileSync(join(shop, 'decisions/call_list/definition.decision'), decision.replace('= 100 range', '= 60 range'))
     run('2026-11-30')
-    writeFileSync(join(shop, 'dosi/decisions/call_list.decision'), decision.replace('= 100 range', '= 200 range'))
+    writeFileSync(join(shop, 'decisions/call_list/definition.decision'), decision.replace('= 100 range', '= 200 range'))
     run('2026-12-07')
     await seen('Production runs (2)')
     assert.match((await row('call_list').innerText()).replace(/\s+/g, ' '), /2026-12-07 SKIP 1 ?CALL 1 ?WATCH 1 ?FINE 1/)
@@ -398,15 +396,15 @@ try {
     await context.close()
   })
   await check('a decision that cannot be read or run says so, beside the others', async () => {
-    writeFileSync(join(shop, 'dosi/decisions/broken.decision'), 'decision broken for Customer\n  if then\n')
-    writeFileSync(join(shop, 'dosi/decisions/lost.decision'), 'ontology Shop\ndecision lost for Customer\n  if gone() > 1 then A\n  else B\n')
+    writeFileSync(join(shop, 'decisions/broken/definition.decision'), 'decision broken for Customer\n  if then\n')
+    writeFileSync(join(shop, 'decisions/lost/definition.decision'), 'ontology Shop\ndecision lost for Customer\n  if gone() > 1 then A\n  else B\n')
     await dosi.getByRole('tab', { name: 'Decisions 3' }).waitFor()
     await row('broken').click()
     await seen('expected an expression')
     await row('lost').click()
-    await seen('The model has no metric gone')
+    await seen('no metric "gone"')
     await shot('decision-errors')
-    assert.equal(readFileSync(join(shop, 'dosi/model.yaml'), 'utf8'), calls)
+    assert.equal(readFileSync(join(shop, 'subject/semantic_models/local/shop.yml'), 'utf8'), calls)
   })
   await check('an attempt needs a sign-in and JSON', async () => {
     const response = await fetch(new URL('/api/dosi.try', url), { method: 'POST', body: '{}' })

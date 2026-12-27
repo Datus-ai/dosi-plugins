@@ -2,24 +2,22 @@
 // model errors, metrics, lineage, decisions and the ontology's concepts.
 // Everything comes from the dosi CLI.
 //
-// The page changes nothing in the project. dosi rewrites a model in an older format when it loads
-// it, so it is given a copy of the files, never the project's own. Of a
+// The page changes nothing in the project. dosi rewrites a model in an older format when it is
+// given that file alone, so it gets a copy, never the project's own. Of a
 // connection it passes on the name, the type and which variables are missing;
 // of a decision's runs the counts, never the rows. Python functions of a decision
 // run only when the user tries it and ticks the box that allows them.
 import { createHash } from 'node:crypto'
 import { createReadStream } from 'node:fs'
-import { copyFile, mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises'
+import { copyFile, mkdir, mkdtemp, readdir, rm, stat } from 'node:fs/promises'
 import { homedir, tmpdir } from 'node:os'
 import { basename, dirname, join } from 'node:path'
 import { createInterface } from 'node:readline'
 import { fileURLToPath } from 'node:url'
 
-import { run } from './run.mjs'
+import { LAYOUT, run } from './run.mjs'
 
 const DOSI = join(dirname(fileURLToPath(import.meta.url)), '..', 'bin', 'dosi')
-const MAIN = 'dosi/model.yaml'
-const DECISIONS = 'dosi/decisions'
 /** Runs of a decision that the page lists. */
 const RUNS = 10
 
@@ -36,11 +34,10 @@ async function dosi(project, args, timeout = 60_000) {
 
 const stamp = path => stat(path).then(s => `${s.mtimeMs}:${s.size}`, () => '-')
 
-/** The project's own model first, then the Semantic Hub snapshots beside it. */
-async function modelsIn(project) {
-  const hub = await readdir(join(project, 'dosi/models')).catch(() => [])
-  const found = hub.filter(name => /\.(ya?ml|json)$/i.test(name) && !name.startsWith('.')).sort().map(name => `dosi/models/${name}`)
-  return await stamp(join(project, MAIN)) === '-' ? found : [MAIN, ...found]
+/** The YAML and JSON files below a folder of the project. dosi passes over hidden ones, and `metrics/`, where Datus keeps parts of models. */
+async function documentsIn(project, folder) {
+  const found = await readdir(join(project, folder), { recursive: true }).catch(() => [])
+  return found.filter(name => /\.(ya?ml|json)$/.test(name) && !/(^|\/)(\.|metrics\/)/.test(name)).sort().map(name => `${folder}/${name}`)
 }
 
 const names = dir => readdir(dir).then(found => found.sort(), () => [])
@@ -59,13 +56,12 @@ async function runDirs(project) {
 }
 
 /** Changes when a file the page is made from does. */
-async function signatureOf(project, models, model) {
-  const beside = model === MAIN
-    ? [...(await names(join(project, DECISIONS))).map(name => join(DECISIONS, name)), ...await runDirs(project)] : []
-  const files = ['dosi-connections.yaml', 'dosi/ontology.yaml', 'dosi/mapping.yaml', ...(model ? [model] : []), ...beside]
-    .map(name => join(project, name))
-  const stamps = await Promise.all([...files, join(homedir(), '.config/dosi/connections.yaml')].map(stamp))
-  return createHash('sha256').update(JSON.stringify([project, models, model, beside, stamps])).digest('hex').slice(0, 16)
+async function signatureOf(project, models, ontology, model) {
+  const rules = await readdir(join(project, LAYOUT.decisions), { recursive: true }).catch(() => [])
+  const files = [...models, ...ontology, ...rules.sort().map(name => join(LAYOUT.decisions, name)), ...await runDirs(project)]
+  const stamps = await Promise.all([...[LAYOUT.connections, ...files].map(name => join(project, name)),
+    join(homedir(), '.config/dosi/connections.yaml')].map(stamp))
+  return createHash('sha256').update(JSON.stringify([project, model, files, stamps])).digest('hex').slice(0, 16)
 }
 
 const issue = w => typeof w === 'string' ? { message: w } : { code: w.code, location: w.location, message: w.message, hint: w.hint }
@@ -138,19 +134,23 @@ async function nodesOf(log) {
   return nodes
 }
 
-/** The files of a decision by name, and how to ask dosi about one of them. */
-const asker = (project, args) => (file, ...rest) => dosi(project, [...args, 'decision', '--decisions', file, ...rest])
+/** Ask dosi about one decision file. It finds the model with the metrics, and rewrites none: it reads the whole project. */
+const asker = project => (file, ...rest) => dosi(project, ['--model', join(project, LAYOUT.models), 'decision', '--decisions', file, ...rest])
 
-const decisionFiles = async project =>
-  (await names(join(project, DECISIONS))).filter(name => name.endsWith('.decision')).map(name => `${DECISIONS}/${name}`)
+/** The decision files: in the folder of the decisions, or each in one of its own. */
+async function decisionFiles(project) {
+  const found = await readdir(join(project, LAYOUT.decisions), { recursive: true }).catch(() => [])
+  return found.filter(name => name.endsWith('.decision') && name.split('/').length <= 2).sort().map(name => `${LAYOUT.decisions}/${name}`)
+}
 
 /**
  * The project's decisions: the rule, what it reads, and its runs on record.
  * One that cannot be read is an entry with its error, beside the others.
  */
-async function decisionsOf(project, args, clean) {
+async function decisionsOf(project) {
+  const clean = text => text?.replaceAll(`${project}/`, '')
   const files = await decisionFiles(project)
-  const decision = asker(project, args)
+  const decision = asker(project)
   const failed = ({ json, text }) => clean(json?.message ?? text) || 'dosi did not finish'
   const listed = await each(files, async file => {
     const found = await decision(file, 'list')
@@ -226,48 +226,41 @@ async function conceptsOf(project, args) {
   })
 }
 
-/** Copy a model to `copy`, the project's own with its ontology and mapping beside it, and name them to dosi. */
-async function argsFor(project, path, copy) {
-  await copyFile(join(project, path), copy)
-  const args = ['--model', copy]
-  if (path === MAIN) {
-    for (const name of ['ontology', 'mapping']) {
-      const file = join(dirname(copy), `${name}.yaml`)
-      if (await copyFile(join(project, 'dosi', `${name}.yaml`), file).then(() => true, () => false)) args.push(`--${name}`, file)
-    }
+/** What `dosi validate` found: of a model alone, or of one with the ontologies of its project. */
+function findingsOf(doc) {
+  const found = (doc?.datasources ?? []).flatMap(source => source.findings)
+  return {
+    errors: [...doc?.issues ?? [], ...doc?.compile_errors ?? [], ...found.filter(f => f.severity === 'error')].map(issue),
+    warnings: [...doc?.warnings ?? [], ...found.filter(f => f.severity !== 'error')].map(issue),
   }
-  return { args, ontology: args.length > 2 }
 }
 
-/** One model, read from a copy; null while dosi is being installed. */
-async function modelFacts(project, path) {
+/** One model, read from a copy with the project's ontologies; null while dosi is being installed. */
+async function modelFacts(project, path, ontology, alone) {
   const dir = await mkdtemp(join(tmpdir(), 'dosi-page-'))
   try {
-    const copy = join(dir, basename(path))
-    const { args, ontology } = await argsFor(project, path, copy)
-    const clean = text => text?.replaceAll(`${dir}/`, `${dirname(path)}/`)
-    const before = await readFile(copy, 'utf8')
+    for (const name of [path, ...ontology]) {
+      await mkdir(dirname(join(dir, name)), { recursive: true })
+      await copyFile(join(project, name), join(dir, name))
+    }
+    const args = ['--model', join(dir, path), ...(ontology.length ? ['--ontology', join(dir, LAYOUT.ontology)] : [])]
+    const clean = text => text?.replaceAll(`${dir}/`, '')
     const checked = await dosi(project, [...args, 'validate'])
     if (checked.status === 3) return null
-    const old = await readFile(copy, 'utf8') !== before
-    const doc = checked.json
-    let errors = [...doc?.issues ?? [], ...doc?.compile_errors ?? []].map(issue)
-    if (checked.status !== 0 && !errors.length) {
-      const message = clean(doc?.message ?? checked.text)
-      errors = [{ message: message || 'dosi did not finish' }]
+    let { errors, warnings } = findingsOf(checked.json)
+    if (checked.status !== 0 && !errors.length) errors = [{ message: checked.json?.message ?? checked.text ?? 'dosi did not finish' }]
+    for (const error of errors) error.message = clean(error.message)
+    const graph = graphOf((await dosi(project, [...args, 'lineage', 'dump'])).json)
+    const metrics = new Set(graph.nodes.filter(n => n.kind === 'metric').map(n => n.label))
+    for (const decision of await decisionsOf(project)) {
+      const read = (decision.metrics ?? []).filter(metric => metrics.has(metric))
+      // One that reads another model is on the page of that one.
+      if (!alone && !decision.error && !read.length) continue
+      for (const metric of read) graph.edges.push({ source: `metric:${metric}`, target: decision.id })
+      graph.nodes.push(decision)
     }
-    const graph = graphOf((await dosi(project, ['--model', copy, 'lineage', 'dump'])).json)
-    if (path === MAIN) {
-      const decisions = await decisionsOf(project, args, clean)
-      const metrics = new Set(graph.nodes.filter(n => n.kind === 'metric').map(n => n.label))
-      for (const decision of decisions) {
-        for (const metric of decision.metrics ?? []) if (metrics.has(metric)) graph.edges.push({ source: `metric:${metric}`, target: decision.id })
-        // dosi says so only when the decision runs.
-        if (!decision.error && !errors.length) decision.unknown = decision.metrics.filter(metric => !metrics.has(metric))
-      }
-      graph.nodes.push(...decisions, ...(ontology ? await conceptsOf(project, args) : []))
-    }
-    return { path, old, errors, warnings: (doc?.warnings ?? []).map(issue), ...graph }
+    if (ontology.length) graph.nodes.push(...await conceptsOf(project, args))
+    return { path, errors, warnings, ...graph }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -278,15 +271,15 @@ async function modelFacts(project, path) {
  * caller's `known` one. `wanted` picks one of the project's models.
  */
 export async function pageFacts(project, wanted, known) {
-  const models = await modelsIn(project)
+  const [models, ontology] = await Promise.all([LAYOUT.models, LAYOUT.ontology].map(folder => documentsIn(project, folder)))
   const chosen = models.includes(wanted) ? wanted : models[0]
-  const signature = await signatureOf(project, models, chosen)
+  const signature = await signatureOf(project, models, ontology, chosen)
   if (signature === known) return { signature }
   const name = basename(project)
   const listed = await dosi(project, ['connection', 'list'])
   // No signature with these: the page asks again until dosi is there.
   if (listed.status === 3 && listed.json?.code === 'install_failed') return { project: name, status: 'install_failed', reason: listed.json.reason ?? '' }
-  const model = chosen && listed.status !== 3 ? await modelFacts(project, chosen) : null
+  const model = chosen && listed.status !== 3 ? await modelFacts(project, chosen, ontology, models.length === 1) : null
   if (listed.status === 3 || (chosen && !model)) return { project: name, status: 'installing' }
   const connections = Array.isArray(listed.json) ? listed.json : []
   return {
@@ -314,8 +307,7 @@ export async function tryDecision(project, { file, name, digest, params = {}, lo
   const dir = await mkdtemp(join(tmpdir(), 'dosi-page-'))
   try {
     if (!(await decisionFiles(project)).includes(file)) throw refused('no such decision')
-    const { args } = await argsFor(project, MAIN, join(dir, basename(MAIN)))
-    const decision = asker(project, args)
+    const decision = asker(project)
     const listed = await decision(file, 'list')
     const entry = Array.isArray(listed.json) ? listed.json.find(d => d.name === name) : undefined
     // The digest covers the rule and its Python files: what runs is what the user saw.
@@ -323,8 +315,9 @@ export async function tryDecision(project, { file, name, digest, params = {}, lo
     const options = ['--rows', '0', ...(allowPrograms === true ? ['--allow-program'] : [])]
     const start = async (to, ...rest) => {
       const out = join(dir, to)
-      const { json, text } = await dosi(project, [...args, 'decision', '--decisions', file, 'run', name, ...options, '--log', out, ...rest], 300_000)
-      if (!json?.counts) throw refused((json?.message ?? text).replaceAll(`${dir}/`, 'dosi/') || 'dosi did not finish')
+      const { json, text } = await dosi(project,
+        ['--model', join(project, LAYOUT.models), 'decision', '--decisions', file, 'run', name, ...options, '--log', out, ...rest], 300_000)
+      if (!json?.counts) throw refused((json?.message ?? text).replaceAll(`${dir}/`, '') || 'dosi did not finish')
       return {
         total: json.total,
         errors: json.errors ?? 0,
