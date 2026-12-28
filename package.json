@@ -1,12 +1,12 @@
 {
-  "name": "dsh-plugin-dosi",
-  "version": "0.2.0",
-  "description": "Dosi semantic layer for DeepSeek Harness: connect a warehouse, build an Apache Ossie model, answer questions through governed metrics. Runs fully local.",
+  "name": "dsh-dosi-semantic-layer",
+  "version": "0.2.1",
+  "description": "Semantic layer for data analysis: ask your warehouse in plain language. Metrics are defined once; a local engine, not the model, compiles them to SQL.",
   "homepage": "https://dosi.datus.ai",
   "repository": { "type": "git", "url": "https://github.com/Datus-ai/dosi-plugins" },
   "license": "Apache-2.0",
   "icon": "./.claude-plugin/icon.png",
-  "keywords": ["dsh-plugin", "semantic-layer", "metrics", "ossie"],
+  "keywords": ["dsh-plugin", "data-analysis", "semantic-layer", "metrics", "ossie", "trusted-decision", "text-to-sql"],
   "main": "dsh/index.mjs",
   "exports": {
     ".": "./dsh/index.mjs",
@@ -14,7 +14,7 @@
     "./locale/*.json": "./locale/*.json",
     "./package.json": "./package.json"
   },
-  "files": ["dsh", "locale", ".claude-plugin/icon.png", "skills", "bin", "hooks", "DOSI_MIN_VERSION"],
+  "files": ["dsh", "locale", ".claude-plugin/icon.png", "skills", "bin", "hooks", "DOSI_MIN_VERSION", "!**/__pycache__"],
   "engines": { "dsh": ">=0.2.1-rc.2 <0.5.0" },
   "dsh": {
     "bundle": { "patch": "./dsh/cordis.patch.yml" },

@@ -52,7 +52,7 @@ try {
       'dosi-ontology', 'datus-monitor', 'datus-semantichub', 'datus-artifacts']) assert.ok(text.includes(`\`${skill}\``), skill)
   })
   await check('dosi on PATH is the plugin\'s and runs', () => {
-    assert.match(r[0].text, /dsh-plugin-dosi\/bin\/dosi/)
+    assert.match(r[0].text, /dsh-dosi-semantic-layer\/bin\/dosi/)
     assert.match(r[0].text, /dosi \d+\.\d+\.\d+/)
   })
   await check('an unrelated command is left alone', () => assert.ok(r[1].ok && r[1].text.includes('hello') && !/dosi/i.test(r[1].text), r[1].text))

@@ -6,10 +6,10 @@
 //
 // Written in the form DSH's module loader takes, so there is no build step: a
 // factory with a synchronous `require`, and React without JSX.
-window.__ModuleLoader__.load({ id: 'dsh-plugin-dosi', factory: require => {
+window.__ModuleLoader__.load({ id: 'dsh-dosi-semantic-layer', factory: require => {
   const { createElement: h, useCallback, useEffect, useRef, useState } = require('react')
 
-  const ID = 'dsh-plugin-dosi'
+  const ID = 'dsh-dosi-semantic-layer'
   const KIND = 'dosi'
   const NS = 'dosi'
   /** How often a visible page asks whether a file changed, and while dosi is installed. */

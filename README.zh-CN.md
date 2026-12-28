@@ -297,7 +297,14 @@ dosi-connections.yaml    # 生成的连接配置；可能包含密钥，因此�
 |---|---|---|
 | Claude Code | 先运行 `claude plugin marketplace update dosi-plugins`，再运行 `claude plugin update dosi@dosi-plugins` | `/plugin uninstall dosi@dosi-plugins`，下载的二进制也会一并删除 |
 | Codex | 先运行 `codex plugin marketplace upgrade dosi-plugins`，再运行 `codex plugin add dosi@dosi-plugins` | `codex plugin remove dosi@dosi-plugins` |
-| DeepSeek Harness | 重新运行 `add` 命令，然后重启 | `npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi` |
+| DeepSeek Harness | 重新运行 `add` 命令，然后重启 | `npx @deepseek-ai/dsh plugin --profile web remove dsh-dosi-semantic-layer` |
+
+DeepSeek Harness 的插件包在 0.2.0 及之前叫 `dsh-plugin-dosi`。如果装的是旧包，先卸载它，再运行
+`add` 命令，否则两个包会同时存在：
+
+```bash
+npx @deepseek-ai/dsh plugin --profile web remove dsh-plugin-dosi
+```
 
 ## 隐私
 
