@@ -46,7 +46,7 @@ export function lab(profile) {
   // Install what the package's `files` ship, not the checkout.
   execFileSync('npm', ['pack', '--silent', '--pack-destination', dir, dirname(here)], { stdio: 'ignore' })
   const { version } = JSON.parse(readFileSync(join(here, '../package.json'), 'utf8'))
-  dsh(['plugin', '--profile', profile, 'add', join(dir, `dsh-dosi-semantic-layer-${version}.tgz`)])
+  dsh(['plugin', '--profile', profile, 'add', join(dir, `datus-dsh-dosi-semantic-layer-${version}.tgz`)])
   // The profile's own layer, over the installed plugins'.
   writeFileSync(join(env.HOME, `.dsh/profiles/${profile}/cordis.patch.yml`), `- insert:
     - id: dosi-e2e-llm
@@ -59,7 +59,7 @@ export function lab(profile) {
   let failed = 0
   return {
     dir, env, node, bin, dsh,
-    installed: join(env.HOME, `.dsh/profiles/${profile}/node_modules/dsh-dosi-semantic-layer`),
+    installed: join(env.HOME, `.dsh/profiles/${profile}/node_modules/@datus/dsh-dosi-semantic-layer`),
     async check(name, test) {
       try { await test(); passed++; console.log(`ok   ${name}`) } catch (e) { failed++; console.log(`FAIL ${name}\n${e.message}`) }
     },
