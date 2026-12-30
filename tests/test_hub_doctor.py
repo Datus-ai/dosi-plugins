@@ -103,7 +103,6 @@ class Preflight(unittest.TestCase):
         install(self.home / "bin", "0.0.1")
         os.environ["PATH"] = str(self.home / "bin")
         self.assertIn("DOSI_TOO_OLD", doctor(self.args)["warnings"])
-        plugin = self.home / ".cache/dosi-plugins/codex/bin/current"
+        plugin = self.home / ".local/bin"
         install(plugin, (ROOT / "DOSI_MIN_VERSION").read_text().strip())
-        (plugin / ".ok").touch()
-        self.assertEqual(doctor(self.args)["dosi"]["source"], "plugin")
+        self.assertEqual(doctor(self.args)["dosi"]["source"], "official")

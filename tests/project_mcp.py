@@ -220,6 +220,57 @@ class Integration(unittest.TestCase):
                 "unavailable", hook(other, env, "SessionStart")["additionalContext"]
             )
 
+    def test_hub_handoff(self):
+        from test_semantic_hub_files import LocalHub, pull
+
+        # The Hub fixture simulates authenticated responses. The file transfer,
+        # MCP server, validation, probe and query are real.
+        suite = LocalHub()
+        suite.setUp()
+        self.addCleanup(suite.doCleanups)
+        root = Path.cwd()
+        client = Client(root, "codex", DOSI_MODEL="custom/semantic_models")
+        self.addCleanup(client.close)
+        result = json.loads(hook(root, client.env, "SessionStart")["additionalContext"])
+        target = Path(result["paths"]["models"]) / "selected/model.yml"
+        suite.args["localPath"] = str(target.relative_to(root))
+        data = MODEL.encode()
+        pull(suite.ticket(data, snapshotCommit="a" * 40))
+        self.assertTrue(target.is_file())
+        self.assertFalse((root / "subject").exists())
+        self.assertIn("total", client.call("list_metrics"))
+        self.assertNotIn(
+            "diagnostics",
+            hook(
+                root, client.env, "PostToolUse", tool_input={"file_path": str(target)}
+            ).get("additionalContext", ""),
+        )
+        db = root / "selected.duckdb"
+        subprocess.run(
+            [
+                os.getenv("DUCKDB", "duckdb"),
+                str(db),
+                "-c",
+                "create table samples as select 1 id, 123 amount",
+            ],
+            check=True,
+        )
+        cfg = dict(
+            name="selected", settings=dict(type="duckdb", uri=str(db)), confirm=True
+        )
+        out = hook(
+            root,
+            client.env,
+            "UserPromptSubmit",
+            prompt="dosi connect save " + json.dumps(cfg),
+        )
+        self.assertTrue(json.loads(out["additionalContext"])["saved"])
+        self.assertIn("123", client.call("query_metrics", metrics=["total"]))
+        target.write_text(MODEL + "# local change")
+        with self.assertRaises(ValueError):
+            pull(suite.ticket(data, snapshotCommit="b" * 40))
+        self.assertTrue(target.read_text().endswith("# local change"))
+
     def test_manifests_and_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "empty"

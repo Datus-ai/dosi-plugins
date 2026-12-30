@@ -16,19 +16,10 @@ ROOT = Path(__file__).resolve().parents[3]
 def dosi_version():
     minimum = (ROOT / "DOSI_MIN_VERSION").read_text().strip()
     required = tuple(map(int, minimum.split(".")))
-    # Probe installed releases only. Invoking the shim can start an installer.
     candidates = []
     if os.getenv("DOSI_DEV_BIN_DIR"):
         candidates.append(("development", Path(os.environ["DOSI_DEV_BIN_DIR"]) / "dosi"))
-    cache = Path.home() / ".cache/dosi-plugins"
-    data = os.getenv("DOSI_PLUGIN_DATA")
-    claude = os.getenv("CLAUDE_PLUGIN_DATA")
-    if not data and claude and re.fullmatch("dosi(?:-.*)?", Path(claude).name):
-        data = claude
-    for directory in ([Path(data)] if data else [cache, cache / "codex"]):
-        current = directory / "bin/current"
-        if (current / ".ok").is_file():
-            candidates.append(("plugin", current / "dosi"))
+    candidates.append(("official",Path(os.getenv("DOSI_INSTALL_DIR") or Path.home()/".local/bin") / "dosi"))
     binary = shutil.which("dosi")
     if binary:
         candidates.append(("PATH", Path(binary)))
@@ -36,7 +27,7 @@ def dosi_version():
     versions = {}
     for source, path in candidates:
         if (not path.is_absolute() or not os.access(path, os.X_OK)
-                or Path.cwd() in path.resolve().parents or path.resolve() == ROOT / "bin/dosi"):
+                or Path.cwd() in path.resolve().parents):
             continue
         try:
             result = subprocess.run([str(path), "--version"], cwd=ROOT,
