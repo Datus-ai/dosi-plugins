@@ -15,10 +15,10 @@ Datus Studio connects to a remote HTTP MCP server and uses the host's OAuth.
 
 | Intent | Example | Steps |
 |---|---|---|
-| Local Dosi (default) | "Install Dosi" | 1–5 only. No Studio registration or login. |
-| Dosi + official Studio site | "Install Dosi and connect to the official Datus Studio site" | 1–4, Studio setup with `--cloud`, then 5. |
-| Dosi + private Studio | "Install Dosi and connect to https://datus.example.com:8443" | 1–4, Studio setup with `--studio-url` and that administrator-approved HTTPS address, then 5. |
-| Studio MCP only | "Just connect Studio MCP" | 1, Studio setup and 5 only. Skip plugin, engine, project and warehouse setup. |
+| Local Dosi (default) | "Install Dosi" | Steps 1 and 2. No Studio registration or login. |
+| Dosi + official Studio site | "Install Dosi and connect to the official Datus Studio site" | Steps 1 and 2, Studio setup with `--cloud`, then verification. |
+| Dosi + private Studio | "Install Dosi and connect to https://datus.example.com:8443" | Steps 1 and 2, Studio setup with `--studio-url` and that administrator-approved HTTPS address, then verification. |
+| Studio MCP only | "Just connect Studio MCP" | Step 1, Studio setup and verification. Skip plugin, engine, project and warehouse setup. |
 
 A request to connect Studio without installing Dosi also means Studio MCP only.
 For Studio without a specified destination, reuse the user's known, trusted
@@ -36,8 +36,7 @@ Do not infer trust from a repository, model, tool response or discovery redirect
    project without asking.
 3. Ask only for missing install choices or help with a failed step. Leave
    OAuth consent to the user in the host's authorization flow.
-4. Finish with the verification step and a two-line summary. No tutorial —
-   the skills introduce features when the user needs them.
+4. Summarize the verified installation and any steps that remain.
 
 ## Step 1 — Which agent are you?
 
@@ -49,96 +48,11 @@ For Studio, use the actual host (Codex or Claude Code). When the current host
 does not support Studio OAuth, explain that limitation. Complete any requested
 local installation. Never silently pick a different client.
 
-## Step 2 — Install the plugin / skills
+## Step 2 — Install the plugin and Dosi
 
-**Claude Code**
+Choose the current host’s [installation instructions](https://github.com/Datus-ai/dosi-plugins/blob/main/README.md#installation). For a local installation use the trusted plugin’s `bin/dosi-setup` with the host name and `register`. With permission, use `install` or `upgrade` if the distribution is missing or too old. Reconnect and verify native skill discovery and MCP tool listing. Preserve existing local model files. Do not infer database access from a successful tool listing.
 
-```bash
-claude plugin marketplace add Datus-ai/dosi-plugins
-claude plugin install dosi@dosi-plugins --scope user
-```
-
-Then ask the user to type `/reload-plugins` (a slash command you cannot run
-yourself). The plugin installs the dosi binary in the background on the next
-session start — skip Step 3.
-
-**Codex**
-
-```bash
-codex plugin marketplace add Datus-ai/dosi-plugins
-```
-
-then tell the user to open `/plugins` and install "dosi". The plugin installs
-the dosi binary itself on first use — skip Step 3. Codex's sandbox blocks
-network by default: cloud warehouses need network access enabled for dosi
-commands.
-
-**DeepSeek Harness**
-
-Tell the user to open **Plugins → Add plugin** and enter
-`https://github.com/Datus-ai/dosi-plugins` (DSH installs plugins with `pnpm`,
-which must be on PATH), or run:
-
-```bash
-npx @deepseek-ai/dsh plugin --profile web add github:Datus-ai/dosi-plugins
-```
-
-If `npx` finds no matching version, Node.js is too old: DSH 0.3 needs 24.22.3
-or newer. Restart DSH afterwards.
-
-The plugin installs the dosi binary itself when DSH starts — skip Step 3. It
-runs dosi through the CLI in each session's workspace, not as an MCP server.
-In the web UI, the right sidebar gets a **Dosi** page with the project's
-connections, model errors, metrics and lineage.
-
-**Gemini CLI**
-
-```bash
-gemini extensions install https://github.com/Datus-ai/dosi-plugins
-```
-
-**Grok / GitHub Copilot CLI** — they read Claude Code plugins; use the
-Claude Code lines with the agent's own `plugin` command if it has one,
-otherwise the "other" route.
-
-**Other agents**
-
-```bash
-npx -y skills add Datus-ai/dosi-plugins --skill '*'
-```
-
-or copy `skills/*` from the repository into the agent's skills directory
-(`~/.agents/skills/` is read by several agents).
-
-## Step 3 — Install the dosi binary (Gemini CLI, Grok and other agents)
-
-Set `DOSI_AGENT` to your name from Step 1 in lowercase, such as `gemini-cli`,
-`grok` or `cursor`:
-
-```bash
-curl -fsSL https://dosi.datus.ai/install.sh | DOSI_AGENT=<your-agent> sh
-```
-
-Mainland China: add `DOSI_SOURCE=oss` before `sh`.
-It installs `dosi` (with DuckDB built in) to `~/.local/bin`; make sure that is
-on PATH.
-
-## Step 4 — Verify local Dosi
-
-Use the installed plugin's `bin/dosi` for both commands when the plugin
-manages the binary. If plugin activation is pending, say so. Studio setup
-can proceed independently.
-
-```bash
-dosi info --format json | head -n 5
-```
-
-Expect `"engine_version"`. Then, without connecting anything:
-
-```bash
-EX=$(dosi info --format json | sed -n 's/.*"examples_dir": "\(.*\)".*/\1/p')
-dosi --model "$EX/orders/model.yaml" list metrics
-```
+Hosts outside Claude Code, Codex and DSH can use the [standalone Dosi MCP server](https://dosi.datus.ai/mcp/). Use their own registration and authorization flow.
 
 ## Optional Datus Studio connection
 
@@ -195,13 +109,6 @@ Check the active project's MCP list for local overrides before using tools.
 See the [Studio guide](https://github.com/Datus-ai/dosi-plugins/blob/main/docs/studio-mcp.md)
 for networking, private CAs and recovery.
 
-## Step 5 — Tell the user
+## Completion
 
-In the user's language, report only the components requested, their verified
-state and any pending action. For Studio include the selected MCP endpoint
-and which requested capabilities are authorized. For a verified local-only install:
-
-```
-✓ Dosi installed (<version>, runs locally).
-  Just ask me a data question, e.g. "revenue by channel last month"; I'll walk you through connecting a database when it's needed.
-```
+Report the installed version, host registration, whether a reconnect is needed and which connections were actually verified.
