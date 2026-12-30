@@ -33,7 +33,7 @@ class HubSearch(unittest.TestCase):
 
     def test_hub_owns_reuse_and_delegates_edits_to_dosi(self):
         self.assertIn("dosi-modeling", (HUB / "SKILL.md").read_text())
-        self.assertEqual([p.name for p in SKILLS.glob("dosi-*")], ["dosi-setup"])
+        self.assertEqual([p.name for p in SKILLS.glob("dosi-*")], [])
         for path in (
             HUB / "SKILL.md",
             HUB / "references/push-metrics.md",

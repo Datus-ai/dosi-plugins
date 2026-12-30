@@ -31,13 +31,13 @@ try {
     for (const path of [
       'dsh/transport.mjs',
       'bin/dosi-setup',
-      'skills/dosi-setup/SKILL.md',
+      'bin/dosi_setup.py',
       'skills/datus-semantichub/SKILL.md',
     ])
       assert.ok(existsSync(join(installed, path)), path)
     assert.deepEqual(
       readdirSync(join(installed, 'skills')).filter(n => n.startsWith('dosi-')),
-      ['dosi-setup'],
+      [],
     )
     for (const name of ['datus-artifacts', 'datus-monitor', 'datus-semantichub']) {
       assert.ok(existsSync(join(installed, 'skills', name, 'SKILL.md')))
@@ -87,7 +87,8 @@ try {
       tools = new Map(),
       event = new Map(),
       cleanup = []
-    const previousPath = process.env.PATH
+    const previous = process.env
+    process.env = { ...previous, ...env, XDG_DATA_HOME: join(env.HOME, '.local/share') }
     const one = { session: { id: 'one' }, cwd: project },
       two = { session: { id: 'two' }, cwd: second }
     let approvals = 0
@@ -162,7 +163,7 @@ try {
       assert.equal(records().length, 1)
     } finally {
       await Promise.all(cleanup.map(fn => fn()))
-      process.env.PATH = previousPath
+      process.env = previous
     }
   })
 } finally {

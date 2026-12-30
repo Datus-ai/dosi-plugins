@@ -4,18 +4,25 @@
 import os
 from pathlib import Path
 import sys
+import subprocess
 
 sys.dont_write_bytecode = True
-from dosi_setup import BIN, SKILLS  # noqa: E402
+from dosi_setup import BIN, setup  # noqa: E402
 
-if sys.argv[1:] not in ([], ["--mcp-static-catalog"]):
-    sys.exit("Unknown Dosi MCP option")
+if sys.argv[1:] not in (["claude"], ["codex", "--mcp-static-catalog"]):
+    sys.exit("Unknown Dosi host or MCP option")
+try:
+    info = setup(sys.argv[1], "install")
+except (OSError, ValueError, subprocess.SubprocessError) as error:
+    sys.exit(
+        f"Dosi could not start: {error}. Check installation and reload the plugin."
+    )
+if info["preserved"]:
+    print("Preserved existing skill paths:", *info["preserved"], file=sys.stderr)
 binary = BIN / "dosi-server"
-if not binary.is_file() or not (SKILLS / "dosi-connect/SKILL.md").is_file():
-    sys.exit("Install Dosi and reconnect.")
 
 root = os.getenv("DOSI_PROJECT_DIR") or os.getenv("CLAUDE_PROJECT_DIR") or Path.cwd()
-args = ["--project", str(Path(root).resolve()), "--mcp-stdio", *sys.argv[1:]]
+args = ["--project", str(Path(root).resolve()), "--mcp-stdio", *sys.argv[2:]]
 for key, flag in (("DOSI_RECORDS", "--records"), ("DOSI_BUILD_DIR", "--build-dir")):
     if os.getenv(key):
         args.extend([flag, os.environ[key]])

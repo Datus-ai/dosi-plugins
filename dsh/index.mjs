@@ -1,5 +1,5 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import { run } from './run.mjs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { servePage } from './page.mjs'
@@ -41,14 +41,16 @@ function register(ctx, folder) {
 export async function apply(ctx) {
   process.env.PATH = join(root, 'bin') + ':' + (process.env.PATH ?? '')
   register(ctx, join(root, 'skills'))
-  const guides =
-    process.env.DOSI_SKILLS_DIR || join(process.env.XDG_DATA_HOME || join(homedir(), '.local/share'), 'dosi/skills')
-  register(ctx, guides)
+  const result = await run('sh', [join(root, 'bin/dosi-setup'), 'dsh', 'install'], {
+    cwd: root, timeout: 180_000,
+  })
+  const installed = result.status === 0
+  if (installed) register(ctx, JSON.parse(result.stdout).skills)
+  else console.error('Dosi could not start. Check installation and reload the plugin.', result.stderr)
   const studio = new Studio()
   ctx.inject(['mcpManager', 'credentials', 'tools'], (scope) => studio.attach(scope))
   ctx.inject(['connection'], (scope) => serveStudio(scope, studio))
   const session = sessions(ctx)
-  const installed = existsSync(join(guides, 'dosi-connect/SKILL.md'))
   ctx.inject(['connection'], (scope) => servePage(scope, session, installed))
   if (!installed) return
   const forAgent = async (agent) => session(agent.session.id, await ctx.workingDirectory.ensure(agent))

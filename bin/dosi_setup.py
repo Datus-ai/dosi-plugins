@@ -18,7 +18,11 @@ BIN = Path(
     or Path.home() / ".local/bin"
 )
 SKILLS = Path(os.getenv("DOSI_SKILLS_DIR") or DATA / "skills")
-HOSTS = {"claude": ".claude", "codex": ".agents"}
+HOSTS = {
+    "claude": Path(os.getenv("CLAUDE_CONFIG_DIR") or Path.home() / ".claude"),
+    "codex": Path.home() / ".agents",
+}
+GUIDES = ("connect", "modeling", "query", "attribution", "ontology", "decision")
 
 
 def version(text):
@@ -33,13 +37,16 @@ def check():
     versions = []
     for name in ("dosi", "dosi-server"):
         result = subprocess.check_output(
-            [BIN / name, "--version"], text=True, timeout=20
+            [BIN / name, "--version"], text=True, stdin=subprocess.DEVNULL, timeout=60
         )
         versions.append(result.split()[-1])
     if versions[0] != versions[1] or version(versions[0]) < minimum:
         raise ValueError("Dosi installation needs an upgrade")
-    if not (SKILLS / "dosi-connect/SKILL.md").is_file():
-        raise ValueError("Install the Dosi distribution with local skills")
+    for guide in GUIDES:
+        if not (SKILLS / f"dosi-{guide}/SKILL.md").is_file():
+            raise ValueError(
+                f"Missing dosi-{guide}. Check the installed Dosi distribution."
+            )
     if not os.getenv("DOSI_DEV_BIN_DIR"):
         release = (BIN / "dosi-server").resolve().parent
         if (
@@ -63,7 +70,7 @@ def link(target, path):
 def sync(host, remove=False):
     if host == "dsh":
         return []
-    folder = Path.home() / HOSTS[host] / "skills"
+    folder = HOSTS[host] / "skills"
     folder.mkdir(parents=True, exist_ok=True)
     record = DATA / f"{host}-links.json"
     old = json.loads(record.read_text()) if record.exists() else {}
@@ -94,9 +101,10 @@ def sync(host, remove=False):
                 path.symlink_to(wanted[name])
                 managed[name] = wanted[name]
                 undo.append((path, None))
-        tmp = record.with_suffix(".tmp")
-        tmp.write_text(json.dumps(managed))
-        os.replace(tmp, record)
+        if managed != old:
+            tmp = record.with_suffix(".tmp")
+            tmp.write_text(json.dumps(managed))
+            os.replace(tmp, record)
     except Exception:
         for path, target in reversed(undo):
             if target is None:
@@ -116,7 +124,14 @@ def setup(host, action):
             return {"removed": host}
         active = DATA / "current"
         previous = os.readlink(active) if active.is_symlink() else None
-        install = action in ("install", "upgrade")
+        # Decide under the lock so concurrent host starts share one download.
+        # Never overwrite existing programs or an explicit development setup on launch.
+        install = action == "upgrade" or (
+            action == "install"
+            and not os.getenv("DOSI_DEV_BIN_DIR")
+            and not os.getenv("DOSI_SKILLS_DIR")
+            and not any(os.path.lexists(BIN / name) for name in ("dosi", "dosi-server"))
+        )
         if install:
             if os.getenv("DOSI_DEV_BIN_DIR"):
                 raise ValueError("Unset DOSI_DEV_BIN_DIR for a real installation")
@@ -125,13 +140,22 @@ def setup(host, action):
                 if not sh:
                     sh = str(Path(tmp) / "install.sh")
                     subprocess.run(
-                        ["curl", "-fsSL", "https://dosi.datus.ai/install.sh", "-o", sh],
+                        [
+                            "curl",
+                            "-fsSL",
+                            "--max-time",
+                            "30",
+                            "https://dosi.datus.ai/install.sh",
+                            "-o",
+                            sh,
+                        ],
                         check=True,
                     )
                 subprocess.run(
                     ["sh", sh],
                     env={**os.environ, "DOSI_REQUIRE_SKILLS": "1", "DOSI_AGENT": host},
                     check=True,
+                    stdin=subprocess.DEVNULL,
                     stdout=sys.stderr,
                 )
         try:
