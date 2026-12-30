@@ -1,197 +1,61 @@
-import { atom, memberOf, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { DosiFacts, DosiPaneTab } from '../types'
-import { refresh, statusText } from './facts'
-import { extractJson } from './parse'
-import { band, classify, markdownTable, pane, resultRow } from './views'
-
-// L1 (Claude Code only): live facts in the status line and /dosi, a band above
-// the prompt when there is something to act on, a lineage pane, and dosi JSON
-// results drawn as tables. Presentation only: the model reads what it always
-// did, and with the mod off every skill works the same (RFC §6.8, issue #5).
-
-const PANE = 'dosi-lineage'
-// The same values facts.ts writes: the scan wants each file's own const.
-const facts = atom({ plugin: 'dosi', key: 'facts' } as const, null)
-const graph = atom({ plugin: 'dosi', key: 'graph' } as const, null)
-const calls = atom({ plugin: 'dosi', key: 'calls' } as const, {})
-const tab = atom({ plugin: 'dosi', key: 'tab' } as const, 'lineage')
-const focus = atom({ plugin: 'dosi', key: 'focus' } as const, '')
-const htmlPath = atom({ plugin: 'dosi', key: 'htmlPath' } as const, '')
-const isSqlOpen = atom({ plugin: 'dosi', key: 'isSqlOpen' } as const, false)
-
-const RUNS_DOSI = /(^|[\s/;&|(])dosi\s/
-const DOSI_FILE = /(^|\/)(dosi\/(model|ontology)\.yaml|dosi-connections\.yaml)$/
-
-async function sync($: EngineInterface, force = false): Promise<DosiFacts | null> {
-  try {
-    const f = await refresh($, force)
-    $.ui.status(statusText(f))
-    return f
-  } catch {
-    // a status line is never worth failing anything over
-    return null
+/** The host process handles the private session. No credential reaches the UI. */
+async function show($: EngineInterface, args: string[]): Promise<string> {
+  const root = await $.session.root()
+  const result = await $.process.run(['python3', $.plugin.root + '/hooks/host.py', 'command', ...args], {
+    cwd: root,
+    env: { CLAUDE_PROJECT_DIR: root },
+    timeoutMs: 25000,
+  })
+  if (result.exitCode !== 0) return 'Dosi unavailable. Check setup and reconnect.'
+  const value = JSON.parse(result.stdout)
+  if (value.choose_model) return 'Choose model=<id>\n' + render(value.choose_model)
+  if (value.url) return 'Open lineage: ' + value.url + '\nLocal file: ' + value.file
+  if (value.models) {
+    $.ui.status('Dosi · ' + value.models.length + ' models')
+    return value.models.length ? render(value.models) : 'No models yet. ' + (value.paths?.models ?? '')
   }
-}
-
-async function openPane($: EngineInterface, to?: DosiPaneTab, at?: string) {
-  if (to) await update($, tab, () => to)
-  if (at) await update($, focus, () => at)
-  await $.ui.open({ id: PANE, title: 'dosi' })
-}
-
-function summary(f: DosiFacts | null): string {
-  if (!f) return 'dosi: no facts yet (the plugin is still starting).'
-  const lines: string[] = [`dosi${f.isBinReady ? '' : ' · binary still installing'}`]
-  const def = f.connections.find(c => c.isDefault) ?? f.connections[0]
-  const others = f.connections.filter(c => c !== def).map(c => c.name)
-  lines.push(
-    `connection  ${def ? `${def.type || '?'}:${def.name}${def.isDefault ? ' (default)' : ''}${others.length ? ` · also ${others.join(', ')}` : ''}` : f.sources.length ? `none yet · found ${f.sources.join(', ')}` : 'none yet'}`,
-  )
-  if (f.model) {
-    const m = f.model
-    const health = m.issues.length ? `✗ ${m.issues.length} issue${m.issues.length === 1 ? '' : 's'}` : '✓ valid'
-    lines.push(
-      `model       ${m.path} · ${health}${m.warnings ? ` (${m.warnings} warning${m.warnings === 1 ? '' : 's'})` : ''} · ${m.datasets} datasets · ${m.metrics.length} metrics · ${m.dimensions} dimensions`,
+  if (Array.isArray(value))
+    return (
+      value.map((m) => [m.name, m.display_name, m.kind, m.description].filter(Boolean).join(' · ')).join('\n') ||
+      'No metrics yet.'
     )
-    const names = m.metrics.map(x => x.name)
-    if (names.length) lines.push(`metrics     ${names.slice(0, 6).join(', ')}${names.length > 6 ? ` … (+${names.length - 6})` : ''}`)
-  } else {
-    lines.push('model       none yet')
-  }
-  lines.push(
-    `ontology    ${f.ontology ? `${f.ontology.path} · ${f.ontology.concepts.length} concepts: ${f.ontology.concepts.join(', ')}` : '—'}`,
-  )
-  lines.push(`next        ${def || f.model ? 'ask a data question' : 'say "connect to my data"'}`)
-  lines.push('more        /dosi lineage [metric] · /dosi metrics · /dosi refresh')
-  return lines.join('\n')
+  return JSON.stringify(value)
 }
 
-export const register: Register = on => {
-  on('session.start', async ($, e, next) => {
+function render(models: { datasource: string; name: string; id: string; metrics: number; declared_metrics?: number; error?: string }[]) {
+  return models
+    .map((m) =>
+      [
+        m.datasource + '/' + m.name,
+        'model=' + m.id,
+        m.error || m.metrics + ' metrics',
+        m.declared_metrics != null && m.declared_metrics + ' declared',
+      ].filter(Boolean).join(' · '),
+    )
+    .join('\n')
+}
+
+export const register: Register = (on) => {
+  on('session.start', async ($, _e, next) => {
     await $.command.register({
       name: 'dosi',
-      description: 'Dosi: connection, model, metrics and the next step; /dosi lineage opens the lineage pane',
-      argumentHint: '[lineage [metric] | metrics | refresh]',
+      description: 'View project status, list metrics or open the offline lineage page',
+      argumentHint: '[metrics | lineage [metric] | refresh] [model=<id>]',
     })
-    await sync($, true)
-    return next(e)
+    await show($, ['status']).catch(() => {})
+    return next(_e)
   })
-
-  on('tool.call', { tool: 'Bash' }, async ($, e, next) => {
-    const isDosi = RUNS_DOSI.test(e.command)
-    if (isDosi && e.tool_use_id) {
-      const id = e.tool_use_id
-      await update($, calls, all => {
-        const kept = Object.entries(all).slice(-49)
-        return { ...Object.fromEntries(kept), [id]: e.command }
-      })
-    }
-    const ran = await next(e)
-    if (isDosi) await sync($)
-    return ran
-  }).catch(($, e, next) => next(e))
-
-  on('tool.call', async ($, e, next) => {
-    const ran = await next(e)
-    const path = (e as { file_path?: unknown }).file_path
-    if (['Write', 'Edit', 'MultiEdit'].includes(String(e.tool)) && typeof path === 'string' && DOSI_FILE.test(path)) {
-      await sync($)
-    }
-    return ran
-  }).catch(($, e, next) => next(e))
-
   on('command.run', { command: 'dosi' }, async ($, e) => {
-    const [sub = '', arg = ''] = e.args.trim().split(/\s+/)
-    if (sub === 'lineage' || sub === 'graph') {
-      const f = await sync($)
-      const at = arg ? (arg.includes(':') ? arg : `metric:${arg}`) : undefined
-      await openPane($, 'lineage', at)
-      return { text: f?.model ? `Lineage pane opened${arg ? ` on ${arg}` : ''}.` : 'No semantic model yet: the pane will fill once dosi/model.yaml exists.' }
-    }
-    if (sub === 'metrics') {
-      const f = await sync($)
-      const ms = f?.model?.metrics ?? []
-      if (ms.length === 0) return { text: 'No metrics yet.' }
-      return { text: markdownTable(ms.map(m => ({ metric: m.name, kind: m.kind, description: m.description })), 200) }
-    }
-    const f = await sync($, sub === 'refresh')
-    return { text: summary(f) }
+    const args = e.args.trim().split(/\s+/).filter(Boolean)
+    if (args.length && !['metrics', 'lineage', 'refresh', 'status'].includes(args[0] ?? ''))
+      return { text: 'Use /dosi metrics, /dosi lineage [metric] or /dosi refresh.' }
+    return { text: await show($, args.length ? args : ['status']) }
   })
-
-  on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const els = $.ui.resolve(e)
-    const [f, g, t, at, html] = await Promise.all([
-      read($, facts),
-      read($, graph),
-      read($, tab),
-      read($, focus),
-      read($, htmlPath),
-    ])
-    return pane(els, {
-      facts: f,
-      graph: g,
-      tab: t,
-      focus: at,
-      htmlPath: html,
-      columns: e.props.bodyColumns,
-      onTab: to => void update($, tab, () => to),
-      onFocus: id => void update($, focus, () => id),
-      onHtml: async () => {
-        const root = await $.session.root()
-        // Into the temp dir, as the dosi-view skill does: never the project.
-        const write = 'out="${TMPDIR:-/tmp}/dosi-lineage.html"; sh "$0" lineage view --no-open --out "$out" >/dev/null && printf %s "$out"'
-        const run = await $.process.run(['sh', '-c', write, `${$.plugin.root}/bin/dosi`], {
-          cwd: root,
-          env: { CLAUDE_PROJECT_DIR: root },
-          timeoutMs: 20000,
-        })
-        const out = run.stdout.trim()
-        if (run.exitCode === 0 && out) {
-          await update($, htmlPath, () => out)
-        } else {
-          $.ui.toast('dosi: could not write the lineage page')
-        }
-      },
-    })
-  })
-
-  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    if (e.props.hasSurvey || e.props.isWorking || e.props.view.agentId) return next(e)
-    const f = await read($, facts)
-    if (!f) return next(e)
-    const els = $.ui.resolve(e)
-    const drawn = band(els, f, {
-      connect: () => void $.prompt.submit({ text: 'Connect to my data', asUser: true }),
-      issues: () => void openPane($, 'issues'),
-    })
-    return drawn ?? next(e)
-  })
-
-  on('ui.render', { component: 'ToolResult' }, async ($, e, next) => {
-    if (e.props.tool !== 'Bash') return next(e)
-    const command = (await read($, calls))[e.props.tool_use_id]
-    if (!command || !/--format[\s=]json/.test(command)) return next(e)
-    const out = e.props.output
-    const text =
-      typeof out === 'string' ? out : out && typeof out === 'object' ? String((out as { stdout?: unknown }).stdout ?? '') : ''
-    const doc = extractJson(text)
-    if (classify(doc) === null) return next(e)
-    const f = await read($, facts)
-    const named = /--connection[\s=](\S+)/.exec(command)?.[1]
-    const conn = named ?? (f?.connections.find(c => c.isDefault) ?? f?.connections[0])?.name
-    const dialect = (doc as { dialect?: unknown }).dialect
-    const source = [typeof dialect === 'string' ? dialect : '', conn ?? ''].filter(Boolean).join(':') || 'dosi'
-    const sqlOpen = memberOf(isSqlOpen, e)
-    const els = $.ui.resolve(e)
-    return (
-      resultRow(els, doc, {
-        source,
-        isSqlOpen: await read($, sqlOpen),
-        toggleSql: () => void update($, sqlOpen, v => !v),
-        openPane: () => void openPane($, 'lineage'),
-      }) ?? next(e)
-    )
-  })
+  on('tool.call', async ($, e, next) => {
+    const result = await next(e)
+    if (['Write', 'Edit', 'MultiEdit'].includes(String(e.tool))) await show($, ['status']).catch(() => {})
+    return result
+  }).catch(($, e, next) => next(e))
 }

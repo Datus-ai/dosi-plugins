@@ -1,5 +1,5 @@
 {
-  "description": "dosi for Codex: session context and validation after model edits (Codex reads this file through .codex-plugin/plugin.json; hooks.json carries Claude Code's mod, which Codex refuses)",
+  "description": "Dosi session state, explicit local actions and edit feedback",
   "hooks": {
     "SessionStart": [
       {
@@ -21,6 +21,17 @@
             "type": "command",
             "command": "sh \"${PLUGIN_ROOT}/hooks/validate-on-edit.sh\"",
             "timeout": 60
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "python3 \"${PLUGIN_ROOT}/hooks/host.py\" hook UserPromptSubmit",
+            "timeout": 30
           }
         ]
       }
