@@ -2,7 +2,7 @@
 
 ## Quickstart
 
-Install the plugin, then use **dosi-setup** for DSH. Use `register` for an existing compatible Dosi distribution or `install` with approval. Restart the host to load the released guides and MCP tools.
+Install the plugin and restart DeepSeek Harness. It reuses a compatible Dosi installation or downloads Dosi on first use, then loads the six native skills and MCP tools.
 
 Open the project directory. By default, models go under `subject/semantic_models/<source>/`, shared concepts under `subject/ontology/` and decisions under `decisions/`. Dosi follows edits during the session.
 

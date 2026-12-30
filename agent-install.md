@@ -40,9 +40,8 @@ Do not infer trust from a repository, model, tool response or discovery redirect
 
 ## Step 1 — Which agent are you?
 
-Use what you know about yourself; when unsure, check: `CLAUDECODE=1` or a
-`claude` binary → Claude Code; `codex` → Codex; `dsh` → DeepSeek Harness;
-`gemini` → Gemini CLI; `grok` → Grok; otherwise "other".
+Identify the current host from the active session. If uncertain, ask which
+host to configure. Install only for the requested host.
 
 For Studio, use the actual host (Codex or Claude Code). When the current host
 does not support Studio OAuth, explain that limitation. Complete any requested
@@ -50,9 +49,62 @@ local installation. Never silently pick a different client.
 
 ## Step 2 — Install the plugin and Dosi
 
-Choose the current host’s [installation instructions](https://github.com/Datus-ai/dosi-plugins/blob/main/README.md#installation). For a local installation use the trusted plugin’s `bin/dosi-setup` with the host name and `register`. With permission, use `install` or `upgrade` if the distribution is missing or too old. Reconnect and verify native skill discovery and MCP tool listing. Preserve existing local model files. Do not infer database access from a successful tool listing.
+Use the host's plugin manager. Reuse an existing trusted registration.
+The plugin needs Python 3.9+, curl and tar on macOS or Linux. It uses the
+shared Dosi installation. For the mainland China mirror, set `DOSI_SOURCE=oss`
+in the host environment before launch.
 
-Hosts outside Claude Code, Codex and DSH can use the [standalone Dosi MCP server](https://dosi.datus.ai/mcp/). Use their own registration and authorization flow.
+The marketplace and plugin manager write outside the project. If needed,
+request one-time permission for the install commands. If the host cannot
+grant it, provide the remaining commands for the user's own terminal and
+ask them to reopen the host. Leave sandbox settings unchanged.
+
+**Claude Code** (host name `claude`)
+
+```sh
+claude plugin marketplace add Datus-ai/dosi-plugins
+claude plugin install dosi@dosi-plugins --scope user
+```
+
+**Codex** (host name `codex`)
+
+```sh
+codex plugin marketplace add Datus-ai/dosi-plugins
+codex plugin add dosi@dosi-plugins
+```
+
+If the second command is unavailable, have the user install **dosi** in
+`/plugins`. Adding the marketplace alone does not activate it.
+
+**DeepSeek Harness** (host name `dsh`)
+
+With pnpm available, install into the active profile (web by default).
+
+```sh
+dsh plugin --profile web add github:Datus-ai/dosi-plugins
+```
+
+Alternatively use **Plugins → Add plugin** with
+`https://github.com/Datus-ai/dosi-plugins`.
+
+**Other hosts** can use the [standalone Dosi MCP server](https://dosi.datus.ai/mcp/).
+Follow the host's own registration and authorization flow.
+
+### Activate and verify
+
+Enabling the plugin starts Dosi. If it is missing, the plugin runs the
+official installer. A compatible installation is reused offline. If an
+existing version is too old, ask before upgrading the shared installation.
+Use `bin/dosi-setup <host> upgrade` only from the trusted installed plugin.
+
+While startup is pending, keep the session open until the download finishes.
+If the skills are missing, run `/reload-plugins` in Claude Code, reopen Codex
+or restart DeepSeek Harness.
+Check that the host lists `dosi-connect`, `dosi-modeling`, `dosi-query`,
+`dosi-attribution`, `dosi-ontology` and `dosi-decision`. Check the Dosi MCP
+tools and call `list_models`. An empty workspace may return `no_model`.
+Report incomplete activation or missing skills. Leave connections, model
+files and decision records untouched during installation.
 
 ## Optional Datus Studio connection
 
@@ -111,4 +163,6 @@ for networking, private CAs and recovery.
 
 ## Completion
 
-Report the installed version, host registration, whether a reconnect is needed and which connections were actually verified.
+For a local install, check `dosi --version` using the installed binary
+(default `~/.local/bin/dosi`). Report the version, host registration, any
+required reload and which connections were actually verified.

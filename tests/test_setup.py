@@ -97,7 +97,7 @@ class Setup(unittest.TestCase):
             self.assertTrue((home / ".claude/skills/dosi-connect/SKILL.md").is_file())
             self.assertFalse((home / ".datus").exists())
 
-    def test_automatic_install_once_and_offline_reuse(self):
+    def test_retry_concurrent_install_and_offline_reuse(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)
             installer = home / "install.sh"
@@ -113,6 +113,7 @@ class Setup(unittest.TestCase):
                 binary.write_text(f"#!/bin/sh\necho {name} 1.0.0\n")
                 binary.chmod(0o755)
             installer.write_text("""set -eu
+if [ -n "${FAIL:-}" ]; then echo "network unavailable"; exit 1; fi
 echo "installer output"
 echo installed >> "$HOME/installs"
 test "$DOSI_REQUIRE_SKILLS" = 1
@@ -124,6 +125,15 @@ for n in dosi dosi-server; do ln -s "$PWD/current/$n" "$HOME/.local/bin/$n"; don
 """)
             env = dict(HOME=tmp, PATH=os.environ["PATH"], DOSI_INSTALLER=str(installer))
             cmd = ROOT / "bin/dosi-setup"
+            first = subprocess.run(
+                [ROOT / "bin/dosi-mcp", "codex", "--mcp-static-catalog"],
+                env=dict(env, FAIL="1"),
+                capture_output=True,
+            )
+            self.assertNotEqual(first.returncode, 0)
+            self.assertIn(b"network unavailable", first.stderr)
+            self.assertFalse(first.stdout)
+            self.assertFalse((home / ".agents/skills").exists())
             jobs = [
                 subprocess.Popen(
                     [cmd, host, "install"],

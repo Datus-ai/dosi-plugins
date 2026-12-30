@@ -2,7 +2,7 @@
 
 ## 快速上手
 
-安装插件后，用 **dosi-setup** 设置 DSH。已有匹配的 Dosi 版本时使用 `register`，首次安装时确认后使用 `install`。重启宿主加载随 Dosi 分发的指南和 MCP 工具。
+安装插件并重启 DeepSeek Harness。插件会复用兼容的 Dosi 版本，首次安装时调用官方安装器，然后加载六个原生 Skill 和 MCP 工具。
 
 打开项目目录。默认模型目录是 `subject/semantic_models/<数据源>/`，共享本体放在 `subject/ontology/`，决策放在 `decisions/`。编辑文件后，同一会话即可读取新内容。
 

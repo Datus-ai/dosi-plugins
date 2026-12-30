@@ -2,44 +2,41 @@
 
 [中文](README.zh-CN.md) · [Dosi](https://dosi.datus.ai/) · [Studio](docs/studio-mcp.md)
 
-Use Dosi’s semantic models, metrics, ontology and decision rules in Claude Code, Codex or DeepSeek Harness. Each session owns a local `dosi-server`. The host exposes its MCP tools to the agent and uses the same process’s private HTTP API for status, validation and views.
+Use Dosi’s semantic models, metrics, ontology and decision rules in Claude Code, Codex or DeepSeek Harness. Agents use Dosi through MCP. The DeepSeek Harness sidebar uses the same local server's HTTP API.
 
 ## Installation
 
-This branch needs a Dosi distribution with native skills and `--local-http`. The plugin requires Python 3.9 or later on macOS or Linux. Choose one host.
+Tell your agent “Install Dosi by following https://dosi.datus.ai/agent-install.md” or install the plugin directly. The plugin requires macOS or Linux, Python 3.9+, curl and tar.
 
-| Host | Install the plugin | Setup host name |
+| Host | Install the plugin | Host name |
 |---|---|---|
 | Claude Code | `/plugin marketplace add Datus-ai/dosi-plugins` then `/plugin install dosi@dosi-plugins` | `claude` |
 | Codex | `codex plugin marketplace add Datus-ai/dosi-plugins` then `codex plugin add dosi@dosi-plugins` | `codex` |
 | DeepSeek Harness | `dsh plugin --profile web add github:Datus-ai/dosi-plugins` with pnpm installed | `dsh` |
 
-Use the plugin’s **dosi-setup** guide. From the trusted plugin installation, run `bin/dosi-setup <host> install` to use the official installer, or `register` to connect an existing distribution. Reload the host and reconnect Dosi. If the available distribution lacks the local API, install a matching build before continuing. The plugin performs no project migration.
+Enable the plugin and reload the host. It reuses Dosi 0.2.5 or later with its six native skills. On a fresh machine it runs the official installer. If the terminal can only write to the project, run the install commands in your own terminal and reopen the host.
 
-The shared guides live in the Dosi data directory. Registration links them under `~/.claude/skills` or `~/.agents/skills`. DSH registers them directly. Use `upgrade` to update and `remove` before disabling or uninstalling to clear this host’s links. Conflicting user files are left in place. The shared installation and other hosts remain available.
+Claude Code and Codex link the shared skills into `~/.claude/skills` and `~/.agents/skills` respectively. DSH loads them directly. Existing user files are preserved. Check for `dosi-connect` and the MCP tool `list_models`. If Claude Code shows Dosi as pending, wait for the download to finish and run `/reload-plugins`. Reopen Codex or restart DSH if the new skills have not appeared.
 
-If the host asks to trust plugin hooks, review the installed commands before enabling them. A new Codex installation may list the MCP tools and guides while hooks are still untrusted. Message actions and edit feedback need active hooks. When a host cannot confirm a write, leave it disabled. Do not grant automatic approval to `run_decision`.
-
-Codex uses its own MCP approval dialog for decision runs. Choose the single-use option for a single recording. Claude Code requests confirmation in its pre-tool hook.
+From the installed plugin directory, run `bin/dosi-setup <host> upgrade` to update the shared installation explicitly. Before uninstalling, use `bin/dosi-setup <host> remove` to unregister only that host's links.
 
 ## Workspace and connections
 
-After an edit, the host can report `project_validation`. The rules in `validated_decisions` passed a static check. The MCP tool `validate` checks semantic models alone. If the host provides no project feedback, decision validation remains unconfirmed. A trial or run is needed to observe branch outcomes.
-
 Use a project root containing `subject/semantic_models/<source>/`, `subject/ontology/` and `decisions/`. Dosi chooses the defaults. Hosts may override model, ontology, decision, connection, record and build paths independently with `DOSI_MODEL`, `DOSI_ONTOLOGY`, `DOSI_DECISIONS`, `DOSI_CONNECTIONS`, `DOSI_RECORDS` and `DOSI_BUILD_DIR`. Reconnect after changing paths or grants.
 
-Use an existing connection or follow **dosi-connect** in chat. A trusted host action can discover local files or dbt and Cube profiles, probe a candidate, and save it with confirmation. In Claude Code and Codex, type `dosi connect list`, `dosi connect discover` or `dosi connect test {"name":"<source>"}` as a message. In DSH use `/dosi-connect` with the same actions. Pass only non-sensitive settings and variable names. Never paste a password. A save requires `"confirm":true` and a successful probe. If the host cannot identify the session, configure the connection locally and reconnect.
+Ask the agent to use an existing connection or follow **dosi-connect**. You can also [configure a connection locally](https://dosi.datus.ai/connectors/) and run `dosi --project . connection test <name>`. DSH supports `/dosi-connect`. Keep passwords out of chat and specify only local environment variable names.
 
 ## Using the model
 
 - Use `dosi-query` for metric definitions, records and queries, and `dosi-attribution` to explain changes. The host shows the original MCP response. Where the model lacks a table, use separately authorized database discovery or provide its schema.
 - Use `dosi-modeling` and `dosi-ontology` for edits. The host manages file permissions, diffs and undo. Validation reports model and decision problems separately.
-- Claude Code provides `/dosi metrics` and `/dosi lineage [metric]`. Codex accepts `dosi metrics` and `dosi lineage [metric]` through its prompt hook. With several models, add `model=<id>` from `dosi status`. DSH offers the model selector and lineage in the right sidebar. The HTML embeds the full selected model and can be saved offline. Treat it as private.
-- Use `dosi-decision` for rules, authorized runs and review. The DSH sidebar compares two parameter choices on the same inputs without saving a run. A historical trial does not query again. A dated trial queries the selected model’s source. Every MCP `run_decision` call writes a record. Program execution needs explicit permission. For a trusted Codex registration, `bin/dosi-check-mcp <name>` checks stdio connectivity and tool discovery only.
+- Ask for validation after editing. MCP `validate` checks semantic models. Use `dosi --project . validate` to include decision rules.
+- Open lineage in the DSH sidebar or run `dosi lineage view --model <file> --no-open` for offline HTML. The file contains the full model. Keep it private.
+- Use `dosi-decision` for rules, authorized runs and review. The DSH sidebar compares two parameter choices on the same inputs without saving a run. A historical trial does not query again. A dated trial queries the selected model’s source. Every MCP `run_decision` call writes a record. Approval follows host settings. Program execution needs explicit permission. For a trusted Codex registration, `bin/dosi-check-mcp <name>` checks stdio connectivity and tool discovery only.
 
 ## Local testing
 
-Use a built distribution. Set `DOSI_DEV_BIN_DIR` to its program directory and `DOSI_SKILLS_DIR` to its complete skill tree for development tests. Leave the development override unset for a real installation. Run `sh tests/hooks.sh`, `python3 -m unittest discover -s tests` and `claude plugin test .`. DSH tests use `DSH_DIR`, Node and pnpm. Run `node tests/dsh_e2e.mjs` and `node tests/dsh_page.mjs`. The latter needs `PLAYWRIGHT_DIR`, `CHROME`, a DuckDB CLI and a Python installation that accepts the temporary test CA. Both tests install the packed plugin into a temporary home.
+Use a built distribution. Set `DOSI_DEV_BIN_DIR` to its program directory and `DOSI_SKILLS_DIR` to its complete skill tree for development tests. Leave the development override unset for a real installation. Run `python3 -m unittest discover -s tests`, `python3 tests/project_mcp.py` and `claude plugin validate .`. DSH tests use `DSH_DIR`, Node and pnpm. Run `node tests/dsh_e2e.mjs` and `node tests/dsh_page.mjs`. The latter needs `PLAYWRIGHT_DIR`, `CHROME`, a DuckDB CLI and a Python installation that accepts the temporary test CA. Both tests install the packed plugin into a temporary home.
 
 ## Connect Datus Studio (optional)
 
