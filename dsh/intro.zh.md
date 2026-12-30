@@ -1,87 +1,19 @@
-[Dosi](https://dosi.datus.ai/zh/) 是一个基于 [Apache Ossie](https://dosi.datus.ai/zh/concepts/what-is-osi/) 的本地数据语义层，用来构建可复用的指标、语义模型、本体和数据决策。“销售额”怎么算只需定义一次，写在项目的模型文件里，之后每次回答都按这个定义计算。模型由 Agent 和你一起建，不用写 YAML，也不用写 SQL。
-
-- **连接**数仓（Snowflake、BigQuery、Databricks、Postgres、MySQL、ClickHouse、StarRocks [等](https://dosi.datus.ai/zh/connectors/)），或者本地的 DuckDB、SQLite 文件
-- **建模**：定义数据集、关联和指标
-- **本体**：需要时，描述业务概念和它们之间的关系
-- **提问**：查汇总、趋势、排名，也能查明细记录
-- **解释**：一个数字是怎么算出来的，为什么变了
-- **决策**：按规则给每家门店、每个客户或每笔订单一个结论，告诉你该怎么处理
+[Dosi](https://dosi.datus.ai/zh/) 在本机加载语义模型。可以在 DeepSeek Harness 会话中查询指标、对比时间段、查看数据关系并试算决策。
 
 ## 快速上手
 
-安装后重启 DeepSeek Harness，插件会在后台下载 dosi。想先试试、手边又没有数据，可以把[示例数据库](https://dosi.datus.ai/orders-200k.duckdb)放进一个空目录，里面有大约 19 万笔订单，以及对应的客户和商品。在这个目录里开一个会话，依次说下面几句话。
+安装插件后，用 **dosi-setup** 设置 DSH。已有匹配的 Dosi 版本时使用 `register`，首次安装时确认后使用 `install`。重启宿主加载随 Dosi 分发的指南和 MCP 工具。
 
-**1. 连接数据**
+打开项目目录。默认模型目录是 `subject/semantic_models/<数据源>/`，共享本体放在 `subject/ontology/`，决策放在 `decisions/`。编辑文件后，同一会话即可读取新内容。
 
-> 帮我连上数据
+使用 **dosi-connect** 配置本地连接。`/dosi-connect list` 列出已有配置，`/dosi-connect discover` 显示可用的本地数据库文件和可导入的配置。输入 `/dosi-connect test {"name":"<数据源>"}` 测试指定连接。对话中只填写非敏感信息和变量名，密码留在本机。保存需要确认并通过连接测试。
 
-插件会找到这个文件，写好连接并测试。
+## Dosi 侧栏
 
-**2. 建语义模型**
+选择模型查看指标和校验结果。打开血缘页面查看当前模型，HTML 文件内嵌完整血缘数据，请保存在有访问权限的位置。
 
-> 给这些数据建一个语义模型
+![Dosi 项目侧栏](intro.zh.webp)
 
-Agent 查看表结构，写出 `dosi/model.yaml`，再把指标和直接从表里算出的数字对一遍。这一步最久，需要几分钟。如果它问到业务含义，每个问题都带推荐答案。
+选择决策后，可基于已保存的记录试算，或授权按日期查库。修改参数后比较各分支的命中数。试算不改变默认值，也不生成生产记录。记录缺少必要输入时，系统会指出缺项并停止重放。
 
-**3. 提问**
-
-> 各地区每个月的销售额是多少？
-
-你会得到一句结论和一张表。可以随意追问：“只看 north”“按周看”“给我看 SQL”。
-
-**4. 看数字是怎么算的**
-
-> 销售额是怎么算出来的？
-
-回答会从指标一路追到表，并说明哪些订单计算在内。
-
-**5. 解释变化**
-
-> 二季度销售额为什么比一季度低？
-
-回答把降幅拆成几块，加起来正好等于总数。示例数据里有两个原因：西区下滑，以及电子类的客单价下降。
-
-**6. 查明细**
-
-> 列出金额最大的 10 个订单，带上客户地区和商品类目
-
-## Dosi 页面
-
-在网页界面打开右侧边栏，选 **Dosi**，可以看到当前项目的数据连接、模型里的错误，以及每个指标和数据集的定义和来源。模型改动后，页面会自动更新。
-
-项目里有决策时，页面会把规则画成决策树，标出最近一次执行的结果，还可以换参数试算。有本体（ontology）时，会列出业务概念和它们之间的关系。
-
-要使用团队的 Datus Studio，在页面的 **Datus Studio** 一栏设置地址并登录。这一步是可选的，需要 DeepSeek Harness 0.3 或更高版本。
-
-![右侧边栏里的 Dosi 页面：数据连接、模型，以及一个指标的定义和来源](intro.zh.webp)
-
-## 使用你自己的数据
-
-在你的项目目录里开一个会话，说“帮我连上数据”。
-
-| 目录里有 | 会怎么做 |
-|---|---|
-| dbt 项目或 Cube 的 `.env` | 转换已有的连接配置 |
-| DuckDB 或 SQLite 文件 | 直接连接 |
-| 都没有 | Agent 问你数据在哪里 |
-
-不需要在对话里输入密码：Agent 只留一个占位符，由你自己在本地文件或环境变量里填写。
-
-## 决策
-
-有些问题每周都要问一遍，而且答案是一个动作。这时可以把它变成规则：
-
-> 每周一给每家门店一个结论，连续三周低于目标的 90% 算严重
-
-每次执行都有记录，以后能看到规则有没有用，再来调整。见[决策文档](https://dosi.datus.ai/zh/reference/decisions/)。
-
-## 其他说明
-
-- Dosi 在你的电脑上运行，直接查询你的数据库。Agent 读到的结果会和对话的其他内容一样，发给你使用的大模型。
-- 如果网络受限、下载失败，启动 DeepSeek Harness 之前设置 `DOSI_SOURCE=oss`，改用国内镜像。
-- 安装程序会上报安装信息，设置 `DOSI_NO_TELEMETRY=1` 可以关闭。
-- 要更新 dosi，在对话里说“升级 dosi”。
-
-[DeepSeek Harness 使用说明](https://dosi.datus.ai/zh/agents/deepseek-harness/) ·
-[快速上手（含示例答案）](https://dosi.datus.ai/zh/agents/quickstart/) ·
-[反馈问题](https://github.com/Datus-ai/dosi-plugins/issues)
+Studio 可按需登录。登录后 DeepSeek Harness 连接到指定站点，本地查询仍使用本地连接。[Studio 接入指南](https://github.com/Datus-ai/dosi-plugins/blob/main/docs/studio-mcp.zh-CN.md)

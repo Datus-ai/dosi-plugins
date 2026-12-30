@@ -5,6 +5,7 @@
 //
 //   DSH_DIR           a folder where `npm install @deepseek-ai/dsh@<version>` ran
 //   DOSI_DEV_BIN_DIR  a folder with the dosi binary to run
+//   DOSI_SKILLS_DIR  the local release skill directory
 //   DSH_NODE          the node to run dsh with (default: this one)
 import assert from 'node:assert/strict'
 import { execFileSync, spawnSync } from 'node:child_process'
@@ -17,7 +18,7 @@ const here = dirname(fileURLToPath(import.meta.url))
 
 export function lab(profile) {
   const { DSH_DIR, DOSI_DEV_BIN_DIR, DSH_NODE = process.execPath } = process.env
-  assert.ok(DSH_DIR && DOSI_DEV_BIN_DIR, 'set DSH_DIR and DOSI_DEV_BIN_DIR')
+  assert.ok(DSH_DIR && DOSI_DEV_BIN_DIR && process.env.DOSI_SKILLS_DIR, 'set DSH_DIR, DOSI_SKILLS_DIR and DOSI_DEV_BIN_DIR')
   const packages = join(resolve(DSH_DIR), 'node_modules')
   const manifest = JSON.parse(readFileSync(join(packages, '@deepseek-ai/dsh/package.json'), 'utf8'))
   const bin = join(packages, '@deepseek-ai/dsh', typeof manifest.bin === 'string' ? manifest.bin : manifest.bin.dsh)
@@ -28,10 +29,11 @@ export function lab(profile) {
   mkdirSync(tools)
   mkdirSync(join(dir, 'home'))
   symlinkSync(node, join(tools, 'node'))
+  symlinkSync(process.env.PYTHON || execFileSync('sh', ['-c', 'command -v python3'], { encoding: 'utf8' }).trim(), join(tools, 'python3'))
   symlinkSync(execFileSync('sh', ['-c', 'command -v pnpm'], { encoding: 'utf8' }).trim(), join(tools, 'pnpm'))
   const env = {
     HOME: join(dir, 'home'), PATH: `${tools}:/usr/bin:/bin`, LANG: 'C.UTF-8', TMPDIR: dir,
-    DOSI_DEV_BIN_DIR: resolve(DOSI_DEV_BIN_DIR), DOSI_MODEL_STATE_DIR: join(dir, 'state'), DOSI_NO_TELEMETRY: '1',
+    DOSI_DEV_BIN_DIR: resolve(DOSI_DEV_BIN_DIR), DOSI_SKILLS_DIR: resolve(process.env.DOSI_SKILLS_DIR), DOSI_NO_TELEMETRY: '1',
     DOSI_E2E_LLM: pathToFileURL(join(packages, '@deepseek-ai/dsh-llm/lib/index.js')).href,
     DOSI_E2E_STEPS: join(dir, 'steps.json'), DOSI_E2E_LOG: join(dir, 'requests.jsonl'),
   }
