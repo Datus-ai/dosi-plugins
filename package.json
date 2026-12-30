@@ -36,7 +36,7 @@
     "!**/__pycache__",
     "bin/datus-studio",
     "bin/dosi-setup",
-    "hooks/setup.py",
+    "bin/dosi_setup.py",
     "skills"
   ],
   "engines": {

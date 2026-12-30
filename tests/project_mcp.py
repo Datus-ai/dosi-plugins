@@ -30,7 +30,7 @@ def host(root, host, **options):
     env = {
         k: v
         for k, v in os.environ.items()
-        if not k.startswith(("DOSI_", "CODEX_", "CLAUDE_"))
+        if not k.startswith(("DOSI_", "CODEX_", "CLAUDE_", "PLUGIN_"))
     }
     env.update(
         HOME=str(home),
@@ -38,7 +38,7 @@ def host(root, host, **options):
         DOSI_SKILLS_DIR=os.environ["DOSI_SKILLS_DIR"],
         CLAUDE_PLUGIN_ROOT=str(ROOT),
         CODEX_HOME=str(home / ".codex"),
-        DOSI_SESSION_ID=host,
+        XDG_DATA_HOME=str(home / "data"),
         XDG_RUNTIME_DIR=str(home / "run"),
     )
     env.update(options)
@@ -53,15 +53,24 @@ def host(root, host, **options):
     return [cmd, *config.get("args", [])], env
 
 
-def hook(root, env, event, **data):
-    result = subprocess.check_output(
-        ["python3", ROOT / "hooks/host.py", "hook", event],
-        input=json.dumps({"cwd": str(root), **data}),
+def cli(root, *args, success=True):
+    result = subprocess.run(
+        [Path(os.environ["DOSI_DEV_BIN_DIR"]) / "dosi", "--project", root, *args],
         cwd=root,
-        env=env,
         text=True,
+        capture_output=True,
     )
-    return json.loads(result)["hookSpecificOutput"] if result else {}
+    assert (result.returncode == 0) == success, (result.stdout, result.stderr)
+    return result.stdout + result.stderr
+
+
+def connect(root, name, db):
+    path = root / "candidate.yaml"
+    path.write_text(
+        f"datasources:\n  {name}: {{type: duckdb, uri: {json.dumps(str(db))}}}\n"
+    )
+    cli(root, "--connections", path, "connection", "test", name)
+    path.rename(root / "dosi-connections.yaml")
 
 
 class Client:
@@ -118,7 +127,7 @@ class Client:
 
 
 class Integration(unittest.TestCase):
-    def test_metric_prompt_shows_catalog_and_keeps_program_inputs_out(self):
+    def test_mcp_catalog_keeps_program_inputs_out(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
             file = root / "subject/semantic_models/local/model.yml"
@@ -140,85 +149,36 @@ class Integration(unittest.TestCase):
                 with self.subTest(host=host_name):
                     client = Client(root, host_name)
                     self.addCleanup(client.close)
-                    output = hook(
-                        root, client.env, "UserPromptSubmit", prompt="dosi metrics"
-                    )
-                    text = output["additionalContext"]
-                    rows = {row["name"]: row for row in json.loads(text)}
-                    self.assertEqual(set(rows), {"total", "large"})
-                    self.assertEqual(rows["large"]["description"], "Large samples")
-                    self.assertEqual(rows["total"]["subject_path"], ["Measures"])
+                    text = client.call("list_metrics")
+                    self.assertIn("total", text)
+                    self.assertIn("large", text)
                     for key in ("params", "param_schema", "old_limit", "as_of"):
                         self.assertNotIn(key, text)
                     detail = client.call("get_metric", name="large")
                     self.assertIn("samples.amount > 10", detail)
                     self.assertNotIn("old_limit", detail)
 
-    def test_connection_prompts_keep_local_credentials_private(self):
+    def test_scope_is_preserved_without_hooks(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "project"
-            root.mkdir()
-            marker = "dosi-test-local-only"
-            (root / ".env").write_text(
-                "CUBEJS_DB_TYPE=postgres\nCUBEJS_DB_HOST=localhost\nCUBEJS_DB_USER=test\n"
-                f"CUBEJS_DB_NAME=test\nCUBEJS_DB_PASS={marker}\n"
+            path = root / "subject/semantic_models/local/model.yml"
+            path.parent.mkdir(parents=True)
+            path.write_text(
+                MODEL + "  - {name: count_rows, expression: {sql: COUNT(*)}}\n"
             )
-            for host_name in ("claude", "codex"):
-                with self.subTest(host=host_name):
-                    client = Client(root, host_name)
+            for name in ("claude", "codex"):
+                with self.subTest(host=name):
+                    client = Client(
+                        root,
+                        name,
+                        DOSI_ONLY_METRICS="total",
+                        DOSI_VISIBLE_DATASOURCES="local",
+                    )
                     self.addCleanup(client.close)
-
-                    def submit(action):
-                        reply = hook(
-                            root,
-                            client.env,
-                            "UserPromptSubmit",
-                            prompt="dosi connect " + action,
-                        )
-                        self.assertNotIn(marker, json.dumps(reply))
-                        return json.loads(reply["additionalContext"])
-
-                    found = submit("discover")
-                    self.assertIn(
-                        "cube", [s["kind"] for s in found["imports"]["sources"]]
-                    )
-                    probe = submit(
-                        'test {"name":"test","settings":{"type":"postgres",'
-                        '"password_env":"DOSI_TEST_MISSING"}}'
-                    )
-                    self.assertEqual(
-                        probe,
-                        {
-                            "tested": False,
-                            "saved": False,
-                            "missing_env": ["DOSI_TEST_MISSING"],
-                        },
-                    )
-                    self.assertFalse((root / "dosi-connections.yaml").exists())
-
-    def test_session_start_before_mcp(self):
-        with tempfile.TemporaryDirectory() as tmp:
-            root = Path(tmp) / "project"
-            root.mkdir()
-            _, env = host(root, "claude")
-            # Claude may finish startup hooks before it launches the MCP child.
-            self.assertEqual(hook(root, env, "SessionStart"), {})
-            self.assertIn(
-                "unavailable",
-                hook(root, env, "UserPromptSubmit", prompt="dosi status")[
-                    "additionalContext"
-                ],
-            )
-            client = Client(root, "claude")
-            self.addCleanup(client.close)
-            self.assertIn("list_metrics", client.tools())
-            ready = hook(root, env, "UserPromptSubmit", prompt="dosi status")
-            self.assertEqual(json.loads(ready["additionalContext"])["models"], [])
-            other = root.parent / "other"
-            other.mkdir()
-            self.assertIn(
-                "unavailable", hook(other, env, "SessionStart")["additionalContext"]
-            )
+                    self.assertIn("total", client.call("list_metrics"))
+                    self.assertNotIn("count_rows", client.call("list_metrics"))
+                    client.close()
+                    self.assertFalse(list((Path(tmp) / "home/run").rglob("*.json")))
 
     def test_hub_handoff(self):
         from test_semantic_hub_files import LocalHub, pull
@@ -231,20 +191,14 @@ class Integration(unittest.TestCase):
         root = Path.cwd()
         client = Client(root, "codex", DOSI_MODEL="custom/semantic_models")
         self.addCleanup(client.close)
-        result = json.loads(hook(root, client.env, "SessionStart")["additionalContext"])
-        target = Path(result["paths"]["models"]) / "selected/model.yml"
+        target = root / "custom/semantic_models/selected/model.yml"
         suite.args["localPath"] = str(target.relative_to(root))
         data = MODEL.encode()
         pull(suite.ticket(data, snapshotCommit="a" * 40))
         self.assertTrue(target.is_file())
         self.assertFalse((root / "subject").exists())
         self.assertIn("total", client.call("list_metrics"))
-        self.assertNotIn(
-            "diagnostics",
-            hook(
-                root, client.env, "PostToolUse", tool_input={"file_path": str(target)}
-            ).get("additionalContext", ""),
-        )
+        self.assertIn("valid", client.call("validate"))
         db = root / "selected.duckdb"
         subprocess.run(
             [
@@ -255,23 +209,18 @@ class Integration(unittest.TestCase):
             ],
             check=True,
         )
-        cfg = dict(
-            name="selected", settings=dict(type="duckdb", uri=str(db)), confirm=True
-        )
-        out = hook(
-            root,
-            client.env,
-            "UserPromptSubmit",
-            prompt="dosi connect save " + json.dumps(cfg),
-        )
-        self.assertTrue(json.loads(out["additionalContext"])["saved"])
+        connect(root, "selected", db)
         self.assertIn("123", client.call("query_metrics", metrics=["total"]))
         target.write_text(MODEL + "# local change")
         with self.assertRaises(ValueError):
             pull(suite.ticket(data, snapshotCommit="b" * 40))
         self.assertTrue(target.read_text().endswith("# local change"))
 
-    def test_manifests_and_hooks(self):
+    def test_manifests_without_hooks(self):
+        self.assertNotIn(
+            "hooks", json.loads((ROOT / ".codex-plugin/plugin.json").read_text())
+        )
+        self.assertFalse((ROOT / "hooks").exists())
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp) / "empty"
             root.mkdir()
@@ -284,9 +233,7 @@ class Integration(unittest.TestCase):
             self.assertNotIn("run_decision", dynamic)
             self.assertIn("run_decision", fixed)
             self.assertNotIn("compile_metrics", fixed)
-            for client in (a, b):
-                welcome = hook(root, client.env, "SessionStart")
-                self.assertEqual(json.loads(welcome["additionalContext"])["models"], [])
+            self.assertFalse((root / "dosi-connections.yaml").exists())
             db = root / "test.duckdb"
             subprocess.run(
                 [
@@ -297,65 +244,17 @@ class Integration(unittest.TestCase):
                 ],
                 check=True,
             )
-            config = {
-                "name": "local",
-                "settings": {"type": "duckdb", "uri": "test.duckdb"},
-            }
-
-            def connect(action):
-                text = hook(
-                    root,
-                    a.env,
-                    "UserPromptSubmit",
-                    prompt="dosi connect " + action + " " + json.dumps(config),
-                )
-                return json.loads(text["additionalContext"])
-
-            self.assertEqual(connect("test"), {"tested": True, "saved": False})
-            self.assertEqual(
-                connect("save"), {"saved": False, "confirmation_required": True}
-            )
-            self.assertFalse((root / "dosi-connections.yaml").exists())
-            config["confirm"] = True
-            self.assertTrue(connect("save")["saved"])
+            connect(root, "local", db)
             file = root / "subject/semantic_models/local/model.yml"
             file.parent.mkdir(parents=True)
             file.write_text(MODEL)
             for client in (a, b):
                 self.assertIn("150", client.call("query_metrics", metrics=["total"]))
-                self.assertIn(
-                    "total",
-                    hook(root, client.env, "UserPromptSubmit", prompt="dosi metrics")[
-                        "additionalContext"
-                    ],
-                )
-                info = json.loads(
-                    hook(
-                        root,
-                        client.env,
-                        "UserPromptSubmit",
-                        prompt="dosi lineage total",
-                    )["additionalContext"]
-                )
-                self.assertTrue(info["url"].endswith("#path=metric:total"))
-                html = Path(info["file"])
-                self.assertIn("metric:total", html.read_text())
-                html.unlink()
+                self.assertIn("total", client.call("list_metrics"))
             file.write_text("invalid: [")
-            bad = hook(root, b.env, "PostToolUse", tool_input={"file_path": str(file)})
-            self.assertIn("model.yml", bad["additionalContext"])
+            self.assertIn("model.yml", cli(root, "validate", success=False))
             file.write_text(MODEL)
-
-            def feedback(path):
-                result = hook(
-                    root, b.env, "PostToolUse", tool_input={"file_path": str(path)}
-                )
-                return json.loads(result["additionalContext"])
-
-            repaired = feedback(file)
-            self.assertTrue(repaired["project_validation"]["valid"])
-            self.assertEqual(repaired["project_validation"]["validated_decisions"], [])
-            self.assertNotIn("diagnostics", repaired)
+            cli(root, "validate")
             d = root / "decisions/rule/definition.decision"
             d.parent.mkdir(parents=True)
             d.write_text(
@@ -363,55 +262,13 @@ class Integration(unittest.TestCase):
             )
             good = d.read_text()
             d.write_text(good.replace("samples.amount", "samples.missing"))
-            invalid = feedback(d)
-            self.assertTrue(invalid["project_validation"]["models_valid"])
-            self.assertFalse(invalid["project_validation"]["valid"])
-            self.assertFalse(invalid["project_validation"]["validated_decisions"])
-            self.assertIn("missing", json.dumps(invalid["diagnostics"]))
+            self.assertIn("missing", cli(root, "validate", success=False))
             self.assertIn("Decision rules were not checked", b.call("validate"))
-            unrelated = feedback(file)
-            self.assertFalse(unrelated["project_validation"]["valid"])
             d.write_text(good)
-            fixed_rule = feedback(d)
-            self.assertEqual(
-                fixed_rule["project_validation"]["validated_decisions"], ["rule"]
-            )
-            self.assertTrue(fixed_rule["project_validation"]["valid"])
-            self.assertNotIn("diagnostics", fixed_rule)
-            self.assertEqual(
-                json.loads(
-                    hook(root, b.env, "UserPromptSubmit", prompt="dosi status")[
-                        "additionalContext"
-                    ]
-                )["project_validation"],
-                fixed_rule["project_validation"],
-            )
+            cli(root, "validate")
             self.assertIn("run_decision", a.tools())
             self.assertEqual(b.tools(), fixed)
-            # Codex prompts through its MCP client. Only Claude accepts
-            # "ask" as the permission decision of a PreToolUse hook.
-            codex = json.loads((ROOT / "hooks/codex-hooks.json").read_text())
-            claude = json.loads((ROOT / "hooks/hooks.json").read_text())
-            self.assertNotIn("PreToolUse", codex["hooks"])
-            self.assertIn("PreToolUse", claude["hooks"])
-            self.assertEqual(
-                hook(
-                    root,
-                    a.env,
-                    "PreToolUse",
-                    tool_name="mcp__plugin_dosi_dosi__run_decision",
-                )["permissionDecision"],
-                "ask",
-            )
             self.assertFalse((root / ".dosi").exists())
-            other = dict(b.env, DOSI_SESSION_ID="different")
-            self.assertEqual(hook(root, other, "SessionStart"), {})
-            self.assertIn(
-                "unavailable",
-                hook(root, other, "UserPromptSubmit", prompt="dosi status")[
-                    "additionalContext"
-                ],
-            )
             a.close()
             self.assertIn("150", b.call("query_metrics", metrics=["total"]))
             b.close()

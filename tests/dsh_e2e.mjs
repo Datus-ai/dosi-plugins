@@ -141,27 +141,11 @@ try {
       const rules = join(project, 'decisions/check')
       mkdirSync(rules, { recursive: true })
       const rule = join(rules, 'definition.decision')
-      const checkEdit = async () => {
-        const result = await event.get('tools/post-execute')(
-          { name: 'edit', agent: one, arguments: { path: rule } },
-          { content: [{ type: 'text', text: 'saved' }] },
-          async () => ({ kind: 'accept' }),
-        )
-        assert.equal(result.content[0].text, 'saved')
-        return JSON.parse(result.content[1].text)
-      }
-      writeFileSync(rule, 'decision check for samples\n  if samples.missing > 0 then PASS\n  else FAIL\n')
-      const broken = await checkEdit()
-      assert.equal(broken.project_validation.valid, false)
-      assert.equal(broken.project_validation.models_valid, true)
-      assert.ok(broken.diagnostics.some(d => d.severity === 'error'))
+      assert.equal(event.has('tools/post-execute'), false)
       writeFileSync(
         rule,
         'decision check for samples\n  if samples.amount >= 80 then PASS\n  else FAIL\n',
       )
-      const restored = await checkEdit()
-      assert.deepEqual(restored.project_validation, { valid: true, models_valid: true, validated_decisions: ['check'] })
-      assert.deepEqual(restored.diagnostics, [])
       const run = () => call(one, 'run_decision', { name: 'check', as_of: '2024-06-01', production: true })
       await assert.rejects(run, /requires approval/)
       assert.equal(approvals, 1)

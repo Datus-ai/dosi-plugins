@@ -18,14 +18,12 @@
       ],
       "env_vars": [
         "CODEX_HOME",
-        "CODEX_THREAD_ID",
         "DOSI_INSTALL_DIR",
         "DOSI_DEV_BIN_DIR",
         "DOSI_SKILLS_DIR",
         "XDG_DATA_HOME",
         "XDG_RUNTIME_DIR",
         "DOSI_PROJECT_DIR",
-        "DOSI_SESSION_ID",
         "DOSI_RECORDS",
         "DOSI_BUILD_DIR",
         "DOSI_MODEL",
@@ -40,6 +38,5 @@
         "DOSI_ALLOW_PROGRAM"
       ]
     }
-  },
-  "hooks": "./hooks/codex-hooks.json"
+  }
 }

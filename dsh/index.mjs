@@ -76,31 +76,4 @@ export async function apply(ctx) {
     }),
   )
   await registerTools(ctx, forAgent)
-
-  ctx.on('tools/post-execute', async (exec, result, next) => {
-    const decision = await next()
-    if (!exec.agent || result.isError || decision.kind !== 'accept' || Object.hasOwn(decision, 'value')) return decision
-    if (!['write', 'edit', 'str_replace_editor', 'apply_patch', 'bash'].includes(exec.name)) return decision
-    const path = exec.arguments?.file_path ?? exec.arguments?.path
-    if (path && !/\.(ya?ml|json|decision|check)$/.test(path)) return decision
-    // A failed check must not turn an already completed edit into a failed write.
-    const report = await forAgent(exec.agent)
-      .then((service) => service.api('project/validate', { changed: path ? [path] : [] }, exec.signal))
-      .catch(() => null)
-    const feedback = report
-      ? {
-          project_validation: {
-            valid: report.valid,
-            models_valid: report.models_valid,
-            validated_decisions: report.validated_decisions,
-          },
-          diagnostics: report.related,
-          full: report.full,
-        }
-      : { project_validation: null }
-    return {
-      ...decision,
-      content: [...(decision.content ?? result.content), { type: 'text', text: JSON.stringify(feedback) }],
-    }
-  })
 }
