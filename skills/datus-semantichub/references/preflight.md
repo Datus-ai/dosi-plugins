@@ -17,7 +17,7 @@ Omit it when submitting a new model before its first merge.
   "server": "https://studio.example.org/mcp",
   "userId": "<current user ID>",
   "scopes": ["context.read", "hub.read", "hub.export", "hub.mr.write"],
-  "localPath": "dosi/models/orders.yml",
+  "localPath": "subject/semantic_models/local/model.yml",
   "modelUid": "<tracked model UID>"
 }
 ```
@@ -36,7 +36,7 @@ normal workflow. Never overwrite a modified or untracked destination.
 | WRITEBACK_SCOPE_MISSING | If normalization requires downloading the proposal, obtain hub.export and recheck before submission. |
 | MODEL_MISSING / BASE_MISSING / INVALID_BASE / MODEL_IDENTITY_MISMATCH / TRACKED_ELSEWHERE | Check the selected repository, path and UID. Recover the exact baseline or tracked path before editing. Never reset the lock or submit a tracked edit as a new model. |
 | TLS_CERTIFICATE_UNTRUSTED | Verify the endpoint and Python CA configuration with the installer. Use a trusted system or organization CA. Never disable verification. |
-| DOSI_TOO_OLD / DOSI_UNAVAILABLE | Check the plugin's `bin/dosi --version` against DOSI_MIN_VERSION. Use the installed plugin environment, or dosi-upgrade if necessary. This warning affects local validation and queries. It does not by itself block a file transfer. |
+| DOSI_TOO_OLD / DOSI_UNAVAILABLE | Check the local Dosi version. Request an upgrade if needed. This warning affects local validation and queries. It does not by itself block a file transfer. |
 
 If a tool is missing or returns `Tool not found`, refresh the host MCP
 inventory or reconnect the same registration. Recheck get_current_user

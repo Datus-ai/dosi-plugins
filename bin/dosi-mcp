@@ -1,47 +1,87 @@
-#!/bin/sh
-# dosi-mcp — starts dosi's own MCP server for the agent host (Claude Code's
-# plugin .mcp.json, Codex's plugin MCP declaration, or any agent's MCP
-# config). One process per session; it follows the project's files, so the
-# model can be created and edited and connections changed without a
-# restart (dosi-server live mode, the default with --mcp-stdio).
-#
-#   model        dosi/model.yaml (+ dosi/ontology.yaml, dosi/mapping.yaml),
-#                relative to the project directory; none has to exist yet
-#   decisions    dosi/decisions/*.decision; the decision tools appear with the
-#                first one. Their Python functions run only when the user set
-#                DOSI_ALLOW_PROGRAM=true, which the server reads itself.
-#   connections  discovered like the CLI does (./dosi-connections.yaml first)
-#   secrets      ~/.config/dosi/secrets.env fills ${VAR}s (optional)
-#
-# The server talks JSON-RPC on stdout: nothing else may be printed there.
-self_dir=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
-DOSI_LIB_ROOT=$(dirname -- "$self_dir")
-. "$DOSI_LIB_ROOT/hooks/lib.sh"
+#!/usr/bin/env python3
+"""Start the host's MCP process. Keep stdout for the stdio transport."""
 
-proj=${CLAUDE_PROJECT_DIR:-${DOSI_PROJECT_DIR:-$PWD}}
-cd "$proj" 2>/dev/null || true
+import json
+import os
+from pathlib import Path
+import sys
+import subprocess
 
-# First run: the binaries may still be downloading. Start (or join) the
-# install and wait for it rather than failing the server at session start.
-if ! dosi_bin_ready; then
-  sh "$DOSI_LIB_ROOT/hooks/ensure-binary.sh" >/dev/null 2>&1 &
-  waited=0
-  while ! dosi_bin_ready && [ $waited -lt 90 ]; do
-    sleep 1
-    waited=$((waited + 1))
-  done
-fi
-server="$(dosi_bin_dir)/dosi-server"
-if ! dosi_bin_ready || [ ! -x "$server" ]; then
-  echo "dosi-mcp: no dosi $(dosi_min_version) or newer is installed yet ($(dosi_bin_dir)); the dosi CLI reports why" >&2
-  exit 1
-fi
+sys.dont_write_bytecode = True
+from dosi_setup import BIN, Pending, activate  # noqa: E402
 
-# The ontology and its mapping are named even before they exist: the server
-# loads the model without them and picks them up once they are written.
-set -- --mcp-stdio --model dosi/model.yaml --ontology dosi/ontology.yaml \
-  --mapping dosi/mapping.yaml --env-file "$(dosi_secrets_file)"
-# The decisions go in the environment: a dosi from before them ignores the
-# variable, where an unknown flag would keep the whole server from starting.
-export DOSI_DECISIONS=dosi/decisions
-RUST_LOG=${RUST_LOG:-warn} exec "$server" "$@"
+
+def refuse(message):
+    """Answer initialize with the reason. Few hosts show what goes to stderr.
+
+    Claude Code asks for server/discover first and initializes only after an answer.
+    """
+    try:
+        for line in sys.stdin:
+            request = json.loads(line)
+            if "id" not in request:
+                continue
+            last = request.get("method") == "initialize"
+            error = (
+                dict(code=-32000, message=message)
+                if last
+                else dict(code=-32601, message="Method not found")
+            )
+            print(
+                json.dumps(dict(jsonrpc="2.0", id=request["id"], error=error)),
+                flush=True,
+            )
+            if last:
+                break
+    except (ValueError, TypeError, OSError):
+        pass
+
+
+if sys.argv[1:] not in (["claude"], ["codex", "--mcp-static-catalog"]):
+    sys.exit("Unknown Dosi host or MCP option")
+try:
+    info = activate(sys.argv[1])
+except (Pending, OSError, ValueError, subprocess.SubprocessError) as error:
+    message = (
+        str(error) if isinstance(error, Pending) else f"Dosi could not start: {error}"
+    )
+    refuse(message)
+    sys.exit(message)
+if info["preserved"]:
+    print("Preserved existing skill paths:", *info["preserved"], file=sys.stderr)
+binary = BIN / "dosi-server"
+
+# Passwords the user keeps outside the project.
+secrets = Path.home() / ".config/dosi/secrets.env"
+if not os.getenv("DOSI_ENV_FILE") and secrets.is_file():
+    os.environ["DOSI_ENV_FILE"] = str(secrets)
+
+root = os.getenv("DOSI_PROJECT_DIR") or os.getenv("CLAUDE_PROJECT_DIR") or Path.cwd()
+args = ["--project", str(Path(root).resolve()), "--mcp-stdio", *sys.argv[2:]]
+for key, flag in (("DOSI_RECORDS", "--records"), ("DOSI_BUILD_DIR", "--build-dir")):
+    if os.getenv(key):
+        args.extend([flag, os.environ[key]])
+
+# The server accepts data source and metric restrictions only in local API mode.
+scope = []
+for key, flag in (
+    ("DOSI_ONLY_METRICS", "--only-metric"),
+    ("DOSI_VISIBLE_DATASOURCES", "--visible-datasource"),
+):
+    if key in os.environ:
+        for name in os.environ[key].split(","):
+            if not name.strip():
+                sys.exit("Empty permission scope")
+            scope.extend([flag, name.strip()])
+if scope:
+    folder = (
+        Path(os.getenv("XDG_RUNTIME_DIR") or Path.home() / ".cache") / "dosi-sessions"
+    )
+    folder.mkdir(parents=True, mode=0o700, exist_ok=True)
+    stat = folder.lstat()
+    if folder.is_symlink() or stat.st_uid != os.getuid() or stat.st_mode & 0o077:
+        sys.exit("A private session directory is required")
+    args.extend(
+        ["--local-http", "--session-file", str(folder / f"{os.getpid()}.json"), *scope]
+    )
+os.execv(binary, [str(binary), *args])

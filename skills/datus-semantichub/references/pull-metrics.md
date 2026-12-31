@@ -8,13 +8,17 @@ permission and hub.export. Prefer verified and certified heads. Unverified
 and deprecated models are for explicitly requested repair with edit rights.
 Never pull archived models or tombstones.
 
-1. Choose dosi/models/<model_name>.yml for each new file, even for one file.
+1. Use the host's project overview and local connection list. Choose the
+   configured models directory and the selected data source. For a new model
+   use <models>/<source>/<model_name>.yml unless the host selected a file.
+   Honor a directory override, and ask for a workspace-relative location if
+   the target is outside the authorized root. A connection may be added later.
    Use a safe basename from the authorized model. Ask for a safe relative
    YAML name on collision or invalid names. Use status.py with modelUid,
    upstreamCommit and upstreamHash. Follow tracked_elsewhere to the existing
    path. For confirmed moves, move the unchanged original first, then use
    confirmMove=true. Do not duplicate models, relocate them for a database
-   change or claim untracked files, including dosi/model.yaml.
+   change or claim untracked files.
 2. Run transfer.py with direction download. Pass only challenge, modelPath,
    commit and expectedHeadCommit to prepare_semantic_model_download. Both commits
    equal the observed head unless the user chose a specific historical
@@ -28,7 +32,7 @@ Never pull archived models or tombstones.
    base and new version. If the file landed but the lock update failed,
    repeat the same download with a fresh proof. Only successful merged
    downloads advance .datus/semantichub.lock.
-4. Return the actual localPath and status. For numbers hand that exact file
+4. Validate the saved workspace and report the actual localPath and any diagnostics. Only when a local connection is ready, hand that exact file
    to dosi-query. Do not call IDE Pull, create a project or download a
    connection. Local and Studio databases can differ.
 

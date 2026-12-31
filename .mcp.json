@@ -1,7 +1,10 @@
 {
   "mcpServers": {
     "dosi": {
-      "command": "${CLAUDE_PLUGIN_ROOT}/bin/dosi-mcp"
+      "command": "${CLAUDE_PLUGIN_ROOT}/bin/dosi-mcp",
+      "args": [
+        "claude"
+      ]
     }
   }
 }

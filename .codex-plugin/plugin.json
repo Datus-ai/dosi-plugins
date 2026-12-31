@@ -14,15 +14,46 @@
       "command": "sh",
       "args": [
         "-c",
-        "for f in \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/*/dosi/*/bin/dosi-mcp; do [ -x \"$f\" ] && exec \"$f\"; done; echo 'dosi-mcp: plugin not found under CODEX_HOME/plugins/cache' >&2; exit 1"
+        "if [ -n \"$PLUGIN_ROOT\" ] && [ -x \"$PLUGIN_ROOT/bin/dosi-mcp\" ]; then exec \"$PLUGIN_ROOT/bin/dosi-mcp\" codex --mcp-static-catalog; fi; set -- \"${CODEX_HOME:-$HOME/.codex}\"/plugins/cache/*/dosi/*/bin/dosi-mcp; if [ \"$#\" = 1 ] && [ -x \"$1\" ]; then exec \"$1\" codex --mcp-static-catalog; fi; echo 'Select a single Dosi plugin installation' >&2; exit 1"
       ],
       "env_vars": [
         "CODEX_HOME",
-        "DOSI_PLUGIN_DATA",
+        "DOSI_INSTALL_DIR",
         "DOSI_DEV_BIN_DIR",
-        "DOSI_SECRETS_FILE"
-      ]
+        "DOSI_SKILLS_DIR",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+        "DOSI_PROJECT_DIR",
+        "DOSI_RECORDS",
+        "DOSI_BUILD_DIR",
+        "DOSI_MODEL",
+        "DOSI_ONTOLOGY",
+        "DOSI_MAPPING",
+        "DOSI_DECISIONS",
+        "DOSI_CONNECTIONS",
+        "DOSI_MCP_TOOLS",
+        "DOSI_ENV_FILE",
+        "DOSI_VISIBLE_DATASOURCES",
+        "DOSI_ONLY_METRICS",
+        "DOSI_ALLOW_PROGRAM",
+        "DOSI_INSTALLER",
+        "DOSI_MANIFEST_URL",
+        "DOSI_SOURCE",
+        "DOSI_VERSION",
+        "DOSI_OSS_MIRROR",
+        "DOSI_MIRROR",
+        "DOSI_NO_TELEMETRY",
+        "DO_NOT_TRACK",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "all_proxy",
+        "no_proxy"
+      ],
+      "startup_timeout_sec": 180
     }
-  },
-  "hooks": "./hooks/codex-hooks.json"
+  }
 }
