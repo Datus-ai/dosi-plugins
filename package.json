@@ -1,6 +1,6 @@
 {
   "name": "@datus/dsh-dosi-semantic-layer",
-  "version": "0.2.1",
+  "version": "0.2.2",
   "description": "Semantic layer for data analysis: ask your warehouse in plain language. Metrics are defined once; a local engine, not the model, compiles them to SQL.",
   "homepage": "https://dosi.datus.ai",
   "repository": {
