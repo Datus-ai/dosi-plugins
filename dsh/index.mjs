@@ -7,6 +7,8 @@ import { serveStudio, Studio } from './studio.mjs'
 import { sessions, registerTools } from './transport.mjs'
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..')
+const STARTUP_MS = 5_000
+const DOWNLOAD_MS = 30 * 60_000
 export const name = 'dosi'
 export const inject = ['tools', 'skills', 'workingDirectory']
 
@@ -41,18 +43,32 @@ function register(ctx, folder) {
 export async function apply(ctx) {
   process.env.PATH = join(root, 'bin') + ':' + (process.env.PATH ?? '')
   register(ctx, join(root, 'skills'))
-  const result = await run('sh', [join(root, 'bin/dosi-setup'), 'dsh', 'install'], {
-    cwd: root, timeout: 180_000,
-  })
-  const installed = result.status === 0
-  if (installed) register(ctx, JSON.parse(result.stdout).skills)
-  else console.error('Dosi could not start. Check installation and reload the plugin.', result.stderr)
   const studio = new Studio()
   ctx.inject(['mcpManager', 'credentials', 'tools'], (scope) => studio.attach(scope))
   ctx.inject(['connection'], (scope) => serveStudio(scope, studio))
   const session = sessions(ctx)
-  ctx.inject(['connection'], (scope) => servePage(scope, session, installed))
-  if (!installed) return
+  const setup = { status: 'installing' }
+  ctx.inject(['connection'], (scope) => servePage(scope, session, setup))
+  let active = true
+  ctx.effect(() => () => { active = false }, 'dosi: stop setup')
+  const ready = connect(ctx, session, () => active).then(
+    () => { setup.status = 'ready' },
+    (error) => {
+      setup.status = 'failed'
+      // The last lines say why, and for an old Dosi the command to run.
+      setup.reason = error.message.trim().split(/[\r\n]+/).slice(-3).join('\n')
+      if (active) console.error('Dosi could not start. Check installation and reload the plugin.', error.message)
+    },
+  )
+  // An installed Dosi is ready within a second. DSH does not wait for a download.
+  await Promise.race([ready, new Promise((done) => setTimeout(done, STARTUP_MS).unref())])
+}
+
+async function connect(ctx, session, active) {
+  const result = await run('sh', [join(root, 'bin/dosi-setup'), 'dsh', 'install'], { cwd: root, timeout: DOWNLOAD_MS })
+  if (!active()) return
+  if (result.status !== 0) throw new Error(result.stderr)
+  register(ctx, JSON.parse(result.stdout).skills)
   const forAgent = async (agent) => session(agent.session.id, await ctx.workingDirectory.ensure(agent))
   // A person invokes this command. The command input is not a tool or
   // part of the model prompt, and contains only non-secret settings.

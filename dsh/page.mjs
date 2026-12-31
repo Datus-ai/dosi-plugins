@@ -1,21 +1,25 @@
 // DSH authorizes the session. Only its backend can use the private API.
 import { basename, relative } from 'node:path'
 
-/** The folder a session works in, live or stored; undefined for an unknown session. */
+/** The folder a session works in and whose client to use; undefined for an unknown session. */
 async function projectOf(ctx, sessionId) {
   const live = ctx.get('sessions')?.get(sessionId)
-  if (live) return ctx.get('sandboxPolicy')?.resolve({ session: live }).workspaceRoot
+  if (live) {
+    const root = ctx.get('sandboxPolicy')?.resolve({ session: live }).workspaceRoot
+    return root && { root, client: sessionId }
+  }
   const stored = await ctx.get('sessionPersistence')?.stat(sessionId)
   if (!stored) return undefined
-  return (
+  const root =
     ctx.get('sessionProjections')?.getProjectionsFromCache(stored.header, ['workingDirectory'])?.values
       .workingDirectory ?? stored.header.cwd
-  )
+  // DSH never disposes a stored session. All of a folder's share one client.
+  return root && { root, client: 'stored:' + root }
 }
 
 const reply = (body, status = 200) => Response.json(body, { status, headers: { 'cache-control': 'no-store' } })
 
-export function servePage(ctx, session, installed = true) {
+export function servePage(ctx, session, setup = { status: 'ready' }) {
   function route(path, method, handle) {
     ctx.connection.fetch.register({
       path: '/api/dosi.' + path,
@@ -27,10 +31,11 @@ export function servePage(ctx, session, installed = true) {
             return reply({ error: 'JSON expected' }, 415)
           const query = method === 'GET' ? Object.fromEntries(new URL(request.url).searchParams) : await request.json()
           const id = String(query.session ?? '')
-          const root = id && (await projectOf(ctx, id))
-          if (!root) return reply({ error: 'unknown session' }, 404)
-          if (!installed) return reply({ status: 'installing' })
-          const { api } = await session(id, root)
+          const project = id && (await projectOf(ctx, id))
+          if (!project) return reply({ error: 'unknown session' }, 404)
+          if (setup.status !== 'ready') return reply(setup)
+          const { root, client } = project
+          const { api } = await session(client, root)
           return await handle(api, query, root, request.signal)
         } catch (error) {
           return reply({ error: error.message }, error.status ?? 503)

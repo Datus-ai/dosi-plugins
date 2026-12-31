@@ -16,9 +16,9 @@ Claude Code、Codex 和 DeepSeek Harness 可以直接使用 Dosi 的语义模型
 
 启用插件并重新加载宿主。插件会复用已安装的 Dosi 0.2.5 或更高版本及其六个原生 Skill。首次安装时会调用官方安装器。如果智能体只能写入项目目录，请在自己的终端执行安装命令，再重新打开宿主。
 
-Claude Code 和 Codex 分别在 `~/.claude/skills` 和 `~/.agents/skills` 注册链接，DSH 直接加载共享目录里的 Skill。已有同名文件会保留。检查宿主能否找到 `dosi-connect` 和 MCP 工具 `list_models`。如果 Claude Code 显示 Dosi 为 `pending`，请等下载完成后执行 `/reload-plugins`。若 Codex 或 DSH 暂未显示这些 Skill，请重新打开 Codex 或重启 DSH。
+Claude Code 和 Codex 分别在 `~/.claude/skills` 和 `~/.agents/skills` 注册链接，DSH 直接加载共享目录里的 Skill。已有同名文件会保留。检查宿主能否找到 `dosi-connect` 和 MCP 工具 `list_metrics`。没有安装 Dosi 时，插件会在后台下载。下载完成前 `dosi` 服务显示为失败，原因可在 Claude Code 的 `/mcp`、Codex 的 F2 警告或 DSH 侧边栏里看到。下载完成后，在 Claude Code 执行 `/reload-plugins`，或新开一个 Codex 会话。DSH 侧边栏会自动变为可用。
 
-需要升级共享安装时，在已安装的插件目录下执行 `bin/dosi-setup <宿主名称> upgrade`。卸载前用 `bin/dosi-setup <宿主名称> remove` 清理当前宿主的链接，其他宿主仍可使用 Dosi。
+需要升级共享安装时，在已安装的插件目录下执行 `bin/dosi-setup <宿主名称> upgrade`。版本低于最低要求时，由官方安装器安装的会在启动时自动升级，其他来源的会提示要执行的命令。卸载前用 `bin/dosi-setup <宿主名称> remove` 清理当前宿主的链接，其他宿主仍可使用 Dosi。
 
 ## 工作区和连接
 

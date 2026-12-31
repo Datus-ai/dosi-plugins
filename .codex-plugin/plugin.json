@@ -43,7 +43,15 @@
         "DOSI_OSS_MIRROR",
         "DOSI_MIRROR",
         "DOSI_NO_TELEMETRY",
-        "DO_NOT_TRACK"
+        "DO_NOT_TRACK",
+        "HTTPS_PROXY",
+        "HTTP_PROXY",
+        "ALL_PROXY",
+        "NO_PROXY",
+        "https_proxy",
+        "http_proxy",
+        "all_proxy",
+        "no_proxy"
       ],
       "startup_timeout_sec": 180
     }

@@ -16,9 +16,9 @@ Tell your agent “Install Dosi by following https://dosi.datus.ai/agent-install
 
 Enable the plugin and reload the host. It reuses Dosi 0.2.5 or later with its six native skills. On a fresh machine it runs the official installer. If the terminal can only write to the project, run the install commands in your own terminal and reopen the host.
 
-Claude Code and Codex link the shared skills into `~/.claude/skills` and `~/.agents/skills` respectively. DSH loads them directly. Existing user files are preserved. Check for `dosi-connect` and the MCP tool `list_models`. If Claude Code shows Dosi as pending, wait for the download to finish and run `/reload-plugins`. Reopen Codex or restart DSH if the new skills have not appeared.
+Claude Code and Codex link the shared skills into `~/.claude/skills` and `~/.agents/skills` respectively. DSH loads them directly. Existing user files are preserved. Check for `dosi-connect` and the MCP tool `list_metrics`. A missing Dosi is downloaded in the background. Until that is done the `dosi` server shows as failed, with the reason in `/mcp` (Claude Code), F2 (Codex) or the sidebar (DSH). Then run `/reload-plugins` in Claude Code or start a new Codex session. The DSH sidebar becomes ready by itself.
 
-From the installed plugin directory, run `bin/dosi-setup <host> upgrade` to update the shared installation explicitly. Before uninstalling, use `bin/dosi-setup <host> remove` to unregister only that host's links.
+From the installed plugin directory, run `bin/dosi-setup <host> upgrade` to update the shared installation explicitly. A version below the minimum is replaced at launch if the official installer placed it, and otherwise reported with the command to run. Before uninstalling, use `bin/dosi-setup <host> remove` to unregister only that host's links.
 
 ## Workspace and connections
 

@@ -6,6 +6,7 @@ import json
 import os
 from pathlib import Path
 import re
+import shlex
 import subprocess
 import sys
 import tempfile
@@ -25,6 +26,57 @@ HOSTS = {
 GUIDES = ("connect", "modeling", "query", "attribution", "ontology", "decision")
 
 
+# How long a host waits for its MCP process. A longer download goes on without it.
+# Claude Code starts a process that exits once more, within 30 seconds in all.
+WAIT = {"claude": 12, "codex": 170}
+NEXT = {
+    "claude": "Upgraded. Run /reload-plugins in Claude Code.",
+    "codex": "Upgraded. Start a new Codex session.",
+    "dsh": "Upgraded. Restart DeepSeek Harness.",
+}
+CHINA = ("Shanghai", "Chongqing", "Harbin", "Urumqi")
+
+
+class Pending(Exception):
+    """The download goes on after this process ends."""
+
+
+def source():
+    """GitHub is slow or unreachable from mainland China."""
+    if os.getenv("DOSI_SOURCE"):
+        return os.environ["DOSI_SOURCE"]
+    zone = os.getenv("TZ") or os.path.realpath("/etc/localtime")
+    return "oss" if zone.endswith(CHINA) else "github"
+
+
+def upgrade_command():
+    """The official installer. Claude Code hides plugin paths in what it shows."""
+    options = [f"DOSI_SOURCE={source()}"] if source() != "github" else []
+    if os.getenv("DOSI_INSTALL_DIR"):
+        options.append(f"DOSI_INSTALL_DIR={shlex.quote(str(BIN))}")
+    return " ".join(["curl -fsSL https://dosi.datus.ai/install.sh |", *options, "sh"])
+
+
+def managed():
+    """Whether the official installer placed these programs, and may replace them."""
+    releases = (DATA / "releases").resolve()
+    return all(
+        releases in (BIN / name).resolve().parents for name in ("dosi", "dosi-server")
+    )
+
+
+def needs_install():
+    if os.getenv("DOSI_DEV_BIN_DIR") or os.getenv("DOSI_SKILLS_DIR"):
+        return False
+    if not any(os.path.lexists(BIN / name) for name in ("dosi", "dosi-server")):
+        return True
+    if not managed():
+        return False
+    installed = (BIN / "dosi-server").resolve().parent / "VERSION"
+    minimum = version((ROOT / "DOSI_MIN_VERSION").read_text())
+    return not installed.is_file() or version(installed.read_text()) < minimum
+
+
 def version(text):
     found = re.search(r"\b(\d+)\.(\d+)\.(\d+)", text)
     if not found:
@@ -34,6 +86,10 @@ def version(text):
 
 def check():
     minimum = version((ROOT / "DOSI_MIN_VERSION").read_text())
+    upgrade = f"Run: {upgrade_command()}  Then reload the plugin."
+    for name in ("dosi", "dosi-server"):
+        if not (BIN / name).is_file():
+            raise ValueError(f"{BIN / name} is missing. {upgrade}")
     versions = []
     for name in ("dosi", "dosi-server"):
         result = subprocess.check_output(
@@ -41,7 +97,10 @@ def check():
         )
         versions.append(result.split()[-1])
     if versions[0] != versions[1] or version(versions[0]) < minimum:
-        raise ValueError("Dosi installation needs an upgrade")
+        raise ValueError(
+            f"Dosi {versions[0]} in {BIN} does not meet the minimum "
+            f"{'.'.join(map(str, minimum))}. {upgrade}"
+        )
     for guide in GUIDES:
         if not (SKILLS / f"dosi-{guide}/SKILL.md").is_file():
             raise ValueError(
@@ -125,13 +184,8 @@ def setup(host, action):
         active = DATA / "current"
         previous = os.readlink(active) if active.is_symlink() else None
         # Decide under the lock so concurrent host starts share one download.
-        # Never overwrite existing programs or an explicit development setup on launch.
-        install = action == "upgrade" or (
-            action == "install"
-            and not os.getenv("DOSI_DEV_BIN_DIR")
-            and not os.getenv("DOSI_SKILLS_DIR")
-            and not any(os.path.lexists(BIN / name) for name in ("dosi", "dosi-server"))
-        )
+        # On launch replace only what the official installer placed.
+        install = action == "upgrade" or (action == "install" and needs_install())
         if install:
             if os.getenv("DOSI_DEV_BIN_DIR"):
                 raise ValueError("Unset DOSI_DEV_BIN_DIR for a real installation")
@@ -153,7 +207,12 @@ def setup(host, action):
                     )
                 subprocess.run(
                     ["sh", sh],
-                    env={**os.environ, "DOSI_REQUIRE_SKILLS": "1", "DOSI_AGENT": host},
+                    env={
+                        **os.environ,
+                        "DOSI_REQUIRE_SKILLS": "1",
+                        "DOSI_AGENT": host,
+                        "DOSI_SOURCE": source(),
+                    },
                     check=True,
                     stdin=subprocess.DEVNULL,
                     stdout=sys.stderr,
@@ -173,6 +232,33 @@ def setup(host, action):
         }
 
 
+def activate(host):
+    """Set up a host at launch. A download outlives the host's startup limit."""
+    if not needs_install():
+        return setup(host, "install")
+    DATA.mkdir(parents=True, exist_ok=True)
+    log = DATA / "install.log"
+    with log.open("a") as out:
+        # Its own session: the host may end this process and its group.
+        worker = subprocess.Popen(
+            [sys.executable, "-B", __file__, host, "install"],
+            stdin=subprocess.DEVNULL,
+            stdout=out,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+    try:
+        code = worker.wait(WAIT[host])
+    except subprocess.TimeoutExpired:
+        raise Pending(
+            "Dosi is still downloading in the background. "
+            f"Reload the plugin in a few minutes. Progress: {log}"
+        ) from None
+    if code:
+        raise ValueError(" ".join(log.read_text(errors="replace").split("\n")[-4:]))
+    return setup(host, "register")
+
+
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("host", choices=[*HOSTS, "dsh"])
@@ -180,5 +266,7 @@ if __name__ == "__main__":
     args = parser.parse_args()
     try:
         print(json.dumps(setup(args.host, args.action)))
+        if args.action == "upgrade":
+            print(NEXT[args.host], file=sys.stderr)
     except (ValueError, OSError, subprocess.SubprocessError) as e:
         sys.exit(str(e))

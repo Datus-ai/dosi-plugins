@@ -49,7 +49,15 @@ local installation. Never silently pick a different client.
 
 ## Step 2 — Install the plugin and Dosi
 
-Use the host's plugin manager. Reuse an existing trusted registration.
+Install Dosi first, so that the plugin finds it at its first launch. Skip this
+if `~/.local/bin/dosi --version` is 0.2.5 or later. Ask before replacing an
+older one, which other projects on this machine may use.
+
+```sh
+curl -fsSL https://dosi.datus.ai/install.sh | sh
+```
+
+Then use the host's plugin manager. Reuse an existing trusted registration.
 The plugin needs Python 3.9+, curl and tar on macOS or Linux. It uses the
 shared Dosi installation. For the mainland China mirror, set `DOSI_SOURCE=oss`
 in the host environment before launch.
@@ -66,6 +74,9 @@ claude plugin marketplace add Datus-ai/dosi-plugins
 claude plugin install dosi@dosi-plugins --scope user
 ```
 
+If `dosi-plugins` is already registered, replace the first command with
+`claude plugin marketplace update dosi-plugins`, or an old copy is installed.
+
 **Codex** (host name `codex`)
 
 ```sh
@@ -73,8 +84,12 @@ codex plugin marketplace add Datus-ai/dosi-plugins
 codex plugin add dosi@dosi-plugins
 ```
 
+If `dosi-plugins` is already registered, replace the first command with
+`codex plugin marketplace upgrade dosi-plugins`.
 If the second command is unavailable, have the user install **dosi** in
 `/plugins`. Adding the marketplace alone does not activate it.
+A `dosi` server the user registered by hand hides the plugin's. Show the
+entry (`codex mcp get dosi`) and ask before `codex mcp remove dosi`.
 
 **DeepSeek Harness** (host name `dsh`)
 
@@ -85,24 +100,27 @@ dsh plugin --profile web add github:Datus-ai/dosi-plugins
 ```
 
 Alternatively use **Plugins → Add plugin** with
-`https://github.com/Datus-ai/dosi-plugins`.
+`https://github.com/Datus-ai/dosi-plugins`. If the profile still has the old
+package, remove it with `dsh plugin --profile web remove dsh-plugin-dosi`.
 
 **Other hosts** can use the [standalone Dosi MCP server](https://dosi.datus.ai/mcp/).
 Follow the host's own registration and authorization flow.
 
 ### Activate and verify
 
-Enabling the plugin starts Dosi. If it is missing, the plugin runs the
-official installer. A compatible installation is reused offline. If an
-existing version is too old, ask before upgrading the shared installation.
-Use `bin/dosi-setup <host> upgrade` only from the trusted installed plugin.
+Enabling the plugin starts Dosi and links its skills. A compatible
+installation is reused offline. If Dosi is missing, the plugin downloads it
+in the background, and the server shows as failed until that is done. An old
+version the installer placed is replaced the same way. For any other, the
+reason shown contains the command to run: `/mcp` in Claude Code, F2 in
+Codex, the Dosi sidebar in DeepSeek Harness.
 
-While startup is pending, keep the session open until the download finishes.
-If the skills are missing, run `/reload-plugins` in Claude Code, reopen Codex
-or restart DeepSeek Harness.
+Have the user run `/reload-plugins` in Claude Code, start a new Codex session
+or restart DeepSeek Harness. After a failure Claude Code does not retry in a
+new session for 15 minutes, so reload there too.
 Check that the host lists `dosi-connect`, `dosi-modeling`, `dosi-query`,
 `dosi-attribution`, `dosi-ontology` and `dosi-decision`. Check the Dosi MCP
-tools and call `list_models`. An empty workspace may return `no_model`.
+tools and call `list_metrics`. An empty workspace returns `no_model`.
 Report incomplete activation or missing skills. Leave connections, model
 files and decision records untouched during installation.
 

@@ -1,25 +1,60 @@
 #!/usr/bin/env python3
 """Start the host's MCP process. Keep stdout for the stdio transport."""
 
+import json
 import os
 from pathlib import Path
 import sys
 import subprocess
 
 sys.dont_write_bytecode = True
-from dosi_setup import BIN, setup  # noqa: E402
+from dosi_setup import BIN, Pending, activate  # noqa: E402
+
+
+def refuse(message):
+    """Answer initialize with the reason. Few hosts show what goes to stderr.
+
+    Claude Code asks for server/discover first and initializes only after an answer.
+    """
+    try:
+        for line in sys.stdin:
+            request = json.loads(line)
+            if "id" not in request:
+                continue
+            last = request.get("method") == "initialize"
+            error = (
+                dict(code=-32000, message=message)
+                if last
+                else dict(code=-32601, message="Method not found")
+            )
+            print(
+                json.dumps(dict(jsonrpc="2.0", id=request["id"], error=error)),
+                flush=True,
+            )
+            if last:
+                break
+    except (ValueError, TypeError, OSError):
+        pass
+
 
 if sys.argv[1:] not in (["claude"], ["codex", "--mcp-static-catalog"]):
     sys.exit("Unknown Dosi host or MCP option")
 try:
-    info = setup(sys.argv[1], "install")
-except (OSError, ValueError, subprocess.SubprocessError) as error:
-    sys.exit(
-        f"Dosi could not start: {error}. Check installation and reload the plugin."
+    info = activate(sys.argv[1])
+except (Pending, OSError, ValueError, subprocess.SubprocessError) as error:
+    message = (
+        str(error) if isinstance(error, Pending) else f"Dosi could not start: {error}"
     )
+    refuse(message)
+    sys.exit(message)
 if info["preserved"]:
     print("Preserved existing skill paths:", *info["preserved"], file=sys.stderr)
 binary = BIN / "dosi-server"
+
+# Passwords the user keeps outside the project.
+secrets = Path.home() / ".config/dosi/secrets.env"
+if not os.getenv("DOSI_ENV_FILE") and secrets.is_file():
+    os.environ["DOSI_ENV_FILE"] = str(secrets)
 
 root = os.getenv("DOSI_PROJECT_DIR") or os.getenv("CLAUDE_PROJECT_DIR") or Path.cwd()
 args = ["--project", str(Path(root).resolve()), "--mcp-stdio", *sys.argv[2:]]

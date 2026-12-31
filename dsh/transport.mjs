@@ -2,12 +2,19 @@
 // loopback URL or bearer token. Dosi owns the tool definitions and data.
 import { Client } from '@modelcontextprotocol/client'
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio'
+import { existsSync } from 'node:fs'
 import { mkdtemp, readFile, rm } from 'node:fs/promises'
 import { join, resolve } from 'node:path'
 import { homedir, tmpdir } from 'node:os'
 
 const binary = () =>
   join(process.env.DOSI_DEV_BIN_DIR || process.env.DOSI_INSTALL_DIR || join(homedir(), '.local/bin'), 'dosi-server')
+
+/** Passwords the user keeps outside the project, unless another file is named. */
+function environment() {
+  const secrets = join(homedir(), '.config/dosi/secrets.env')
+  return process.env.DOSI_ENV_FILE || !existsSync(secrets) ? process.env : { ...process.env, DOSI_ENV_FILE: secrets }
+}
 
 export async function start(root, closed = () => {}) {
   // Project overrides for model, ontology, connections and decisions
@@ -33,7 +40,7 @@ export async function start(root, closed = () => {}) {
   const file = join(dir, 'connection.json')
   args.push('--session-file', file)
   const client = new Client({ name: 'dsh-dosi', version: '1' })
-  const transport = new StdioClientTransport({ command: binary(), args, cwd: root, env: process.env, stderr: 'ignore' })
+  const transport = new StdioClientTransport({ command: binary(), args, cwd: root, env: environment(), stderr: 'ignore' })
   const clean = () => rm(dir, { recursive: true, force: true })
   client.onclose = () => {
     closed()
