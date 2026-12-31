@@ -41,7 +41,6 @@
         "DOSI_SOURCE",
         "DOSI_VERSION",
         "DOSI_OSS_MIRROR",
-        "DOSI_MIRROR",
         "DOSI_NO_TELEMETRY",
         "DO_NOT_TRACK",
         "HTTPS_PROXY",
