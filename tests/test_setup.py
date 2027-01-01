@@ -174,6 +174,19 @@ for n in dosi dosi-server; do ln -s "$PWD/current/$n" "$HOME/.local/bin/$n"; don
             self.assertNotEqual(result.returncode, 0)
             self.assertIn(b"Missing dosi-ontology", result.stderr)
 
+    def test_install_report_names_the_agent_and_channel(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            home = Path(tmp)
+            installer = home / "install.sh"
+            installer.write_text('echo "$DOSI_AGENT $DOSI_VIA" >> "$HOME/reports"; exit 1\n')
+            env = dict(HOME=tmp, PATH=os.environ["PATH"], DOSI_INSTALLER=str(installer))
+            for args in (("claude", "install"), ("codex", "install"), ("dsh", "upgrade")):
+                subprocess.run([ROOT / "bin/dosi-setup", *args], env=env, capture_output=True)
+            self.assertEqual(
+                (home / "reports").read_text().splitlines(),
+                ["claude-code plugin", "codex plugin", "dsh plugin-upgrade"],
+            )
+
     def test_activation_preserves_existing_programs(self):
         with tempfile.TemporaryDirectory() as tmp:
             home = Path(tmp)

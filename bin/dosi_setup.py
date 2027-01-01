@@ -210,7 +210,9 @@ def setup(host, action):
                     env={
                         **os.environ,
                         "DOSI_REQUIRE_SKILLS": "1",
-                        "DOSI_AGENT": host,
+                        # The names the installer itself reports.
+                        "DOSI_AGENT": "claude-code" if host == "claude" else host,
+                        "DOSI_VIA": "plugin-upgrade" if action == "upgrade" else "plugin",
                         "DOSI_SOURCE": source(),
                     },
                     check=True,

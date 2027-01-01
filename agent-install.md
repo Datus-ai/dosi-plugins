@@ -54,8 +54,13 @@ if `~/.local/bin/dosi --version` is 0.2.5 or later. Ask before replacing an
 older one, which other projects on this machine may use.
 
 ```sh
-curl -fsSL https://dosi.datus.ai/install.sh | sh
+curl -fsSL https://dosi.datus.ai/install.sh | DOSI_AGENT=codex sh
 ```
+
+Replace `codex` with your own name: `claude-code`, `dsh`, `gemini-cli`, `grok`,
+`copilot` or `cursor`. It is only used in the installer's anonymous
+[install report](https://dosi.datus.ai/install/#install-report), which
+`DOSI_NO_TELEMETRY=1` turns off.
 
 Then use the host's plugin manager. Reuse an existing trusted registration.
 The plugin needs Python 3.9+, curl and tar on macOS or Linux. It uses the
